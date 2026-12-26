@@ -1,0 +1,160 @@
+[
+ {
+  "name": "brief_list",
+  "description": "Briefs written by the human (what they want built): id, status (draft, ready, restated, validated), criteria met, open questions.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Briefs",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "brief_read",
+  "description": "Read one brief: goal, why, success criteria, constraints, out of scope, the human's structure sketch as edges (A -> B), questions and answers, status and next step. Read it before starting any work it describes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Brief id, e.g. b1."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Read brief",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "brief_restate",
+  "description": "Restate a ready brief in your own words BEFORE starting, with your questions and planned steps. The human compares it to the brief and validates it (you never can). Returns the criteria your restatement seems to miss.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Brief id."
+    },
+    "restatement": {
+     "type": "string",
+     "description": "What you understood, in your own words."
+    },
+    "questions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Clarifying questions for the human."
+    },
+    "plan_steps": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Your planned steps, in order."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "id",
+    "restatement"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Restate brief",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "brief_question",
+  "description": "Ask the human a clarifying question about a brief. They answer in Vaultimate; read the answer with brief_read.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Brief id."
+    },
+    "question": {
+     "type": "string",
+     "description": "The question."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "id",
+    "question"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Ask about a brief",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "brief_progress",
+  "description": "Report progress on one success criterion of a VALIDATED brief (status todo, doing, done or blocked). The human checks it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Brief id."
+    },
+    "step": {
+     "type": "string",
+     "description": "Criterion id (c2), number (2) or its text."
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "todo",
+      "doing",
+      "done",
+      "blocked"
+     ]
+    },
+    "note": {
+     "type": "string",
+     "description": "Short note: what was done, or what blocks."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "id",
+    "step",
+    "status"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Report brief progress",
+   "readOnlyHint": false
+  }
+ }
+]

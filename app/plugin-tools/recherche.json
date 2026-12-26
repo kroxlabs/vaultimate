@@ -1,0 +1,78 @@
+[
+ {
+  "name": "research",
+  "description": "The research file of the Studio, in three parts (part): 'trends' (formats, hooks, sounds, subjects of a niche: add needs niche, kind, text and the url where it was seen), 'facts' (claims with their source: add needs topic, claim, url; copy the exact sentence into quote, then action 'verify'; only verified facts go in a script, and write them in the vault with their proof), 'media' (free B-roll, images, sounds: add needs topic, kind, url, license, licenseUrl, author; action 'licenses' lists the known licenses; once the file is in the Studio folder, action 'adopt' with path also records its provenance so the export is allowed; a non-free license stays a human decision). You search the web yourself; this tool only keeps what you found with its proof, and refuses what has no link or no license. Without part it gives the counts.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "part": {
+     "type": "string",
+     "enum": [
+      "trends",
+      "facts",
+      "media"
+     ]
+    },
+    "action": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "niche": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "seen": {
+     "type": "string"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "topic": {
+     "type": "string"
+    },
+    "claim": {
+     "type": "string"
+    },
+    "quote": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "licenseUrl": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "research",
+   "readOnlyHint": false
+  }
+ }
+]

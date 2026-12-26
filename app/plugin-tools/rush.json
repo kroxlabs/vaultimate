@@ -1,0 +1,44 @@
+[
+ {
+  "name": "rush_check",
+  "description": "Reports on a media file already in the Studio, read-only, using ffprobe: kind (video, audio, image), duration, displayed size after phone rotation, frame rate, codec, plain-language warnings (phone rotation, variable frame rate, no sound track, very high frame rate, larger than 4K), and whether a thumbnail or a light proxy exists. Rushes are dropped or imported by the human in the Studio; this tool never imports anything.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Path of the media inside the Studio folder, as listed by video_list (for example rush/IMG_0001.mp4)."
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Check a rush",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "rush_proxy",
+  "description": "Makes a light proxy (540 px, 30 fps, H.264) of a rush already in the Studio, stored under rendus/proxies, for long or very large videos so preview stays fast. Returns the proxy path; calling it again returns the same file.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Path of the media inside the Studio folder, as listed by video_list (for example rush/IMG_0001.mp4)."
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Make a light proxy",
+   "readOnlyHint": false
+  }
+ }
+]

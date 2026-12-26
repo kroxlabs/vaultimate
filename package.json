@@ -1,0 +1,23 @@
+{
+  "name": "vaultimate",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/kroxlabs/vaultimate.git" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "tsc --noEmit -p app/tsconfig.json",
+    "test": "node scripts/coherence.mjs && node scripts/test.mjs",
+    "check:rust": "cargo test --lib --manifest-path app/src-tauri/Cargo.toml",
+    "app": "npm --prefix app run build -- --no-bundle",
+    "tout": "node scripts/tout.mjs",
+    "bench:rendu": "cd app/src-tauri && cargo test --lib banc_de_rendu -- --ignored --nocapture",
+    "build:cli": "node scripts/build-cli.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.9.3"
+  }
+}

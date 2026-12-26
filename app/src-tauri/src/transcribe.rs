@@ -1,0 +1,213 @@
+//! Transcription locale : whisper.cpp (programme `whisper-cli`, livré avec l'app) et un modèle `ggml-*.bin` rendent les mots avec leurs instants,
+//! sans service extérieur. Le résultat se donne tel quel à `video_captions` (`words`).
+//! Rien n'est téléchargé ici : le programme et le modèle viennent avec l'installeur ou le pack Studio (voir `docs/LICENCES-COMPOSANTS.md`).
+use crate::studio::{cmd, safe_join};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+/// Ordre de préférence des modèles : le plus précis d'abord ; « small » comprend bien le français, « base » et « tiny » sont les replis rapides.
+const MODEL_ORDER: &[&str] = &["large", "medium", "small", "base", "tiny"];
+const DEFAULT_LANGUAGE: &str = "fr";
+const MAX_LANGUAGE_LEN: usize = 8;
+const PACK_DIR: &str = "packs/whisper";
+
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct Word { pub w: String, pub t: f64, pub end: f64 }
+
+#[derive(Serialize, Debug)]
+pub struct Transcript { pub words: Vec<Word>, pub language: String, pub model: String, pub seconds: f64 }
+
+/// Mots d'une sortie `whisper-cli -ml 1 -oj` : un segment par mot, instants en millisecondes.
+/// Un morceau qui ne commence pas par une espace (ponctuation, apostrophe) se recolle au mot d'avant ; les repères entre crochets (`[BLANK_AUDIO]`) sont ignorés.
+pub fn parse_words(json: &str, offset_seconds: f64) -> Result<Vec<Word>, String> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| "Sortie de whisper illisible.".to_string())?;
+    let segments = value["transcription"].as_array().ok_or("Sortie de whisper sans transcription.")?;
+    let mut words: Vec<Word> = Vec::new();
+    for segment in segments {
+        let text = segment["text"].as_str().unwrap_or("");
+        let trimmed = text.trim();
+        if trimmed.is_empty() || (trimmed.starts_with('[') && trimmed.ends_with(']')) || (trimmed.starts_with('(') && trimmed.ends_with(')') && trimmed.len() > 2) { continue; }
+        let from = segment["offsets"]["from"].as_f64().unwrap_or(0.0) / 1000.0 + offset_seconds;
+        let to = segment["offsets"]["to"].as_f64().unwrap_or(0.0) / 1000.0 + offset_seconds;
+        let glued = !text.starts_with(' ') && !words.is_empty();
+        if glued {
+            if let Some(last) = words.last_mut() { last.w.push_str(trimmed); last.end = to.max(last.end); }
+        } else {
+            words.push(Word { w: trimmed.to_string(), t: round2(from), end: round2(to.max(from)) });
+        }
+    }
+    for word in words.iter_mut() { word.end = round2(word.end); }
+    Ok(words)
+}
+
+fn round2(x: f64) -> f64 { (x * 100.0).round() / 100.0 }
+
+fn exe_dirs() -> Vec<Option<PathBuf>> {
+    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    vec![std::env::var_os("VAULTIMATE_BIN_DIR").map(PathBuf::from), exe.clone(), exe.and_then(|d| d.parent().map(|p| p.join("Resources")))]
+}
+
+/// Le programme whisper livré : dossier `whisper/` à côté de l'exécutable.
+pub fn find_whisper(dirs: &[Option<PathBuf>]) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "whisper-cli.exe" } else { "whisper-cli" };
+    dirs.iter().flatten().map(|d| d.join("whisper").join(name)).find(|p| p.is_file())
+}
+
+/// Les modèles `ggml-*.bin` trouvés dans `folder`, du préféré au moins précis.
+pub fn models_in(folder: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "bin") && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("ggml-"))).collect();
+    let rank = |p: &PathBuf| MODEL_ORDER.iter().position(|m| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains(m))).unwrap_or(MODEL_ORDER.len());
+    found.sort_by_key(|p| (rank(p), p.clone()));
+    found
+}
+
+/// Le modèle à utiliser : le pack du Studio (`packs/whisper`) d'abord, puis le dossier `whisper/` livré avec l'app.
+pub fn find_model(root: &str, dirs: &[Option<PathBuf>]) -> Option<PathBuf> {
+    let mut folders = vec![Path::new(root).join(PACK_DIR)];
+    folders.extend(dirs.iter().flatten().map(|d| d.join("whisper")));
+    folders.iter().find_map(|f| models_in(f).into_iter().next())
+}
+
+/// Dit ce qu'il manque pour transcrire sur cet ordinateur, ou rien si tout est là. Sert à l'écran d'installation.
+pub fn readiness(root: &str) -> Result<String, String> {
+    let dirs = exe_dirs();
+    let program = find_whisper(&dirs).ok_or("whisper.cpp (whisper-cli) n'est pas livré avec cette installation : la transcription locale est indisponible, l'IA peut transcrire à la place (audio_inspect).")?;
+    let model = find_model(root, &dirs).ok_or_else(|| format!("Aucun modèle de voix (ggml-*.bin) : déposes-en un dans {PACK_DIR} du dossier du Studio."))?;
+    Ok(format!("{} avec le modèle {}", program.file_name().and_then(|n| n.to_str()).unwrap_or("whisper-cli"), model.file_name().and_then(|n| n.to_str()).unwrap_or("?")))
+}
+
+fn clean_language(language: Option<&str>) -> Result<String, String> {
+    let l = language.map(str::trim).filter(|l| !l.is_empty()).unwrap_or(DEFAULT_LANGUAGE);
+    if l.len() > MAX_LANGUAGE_LEN || !l.chars().all(|c| c.is_ascii_lowercase()) { return Err(format!("Langue refusée : « {l} » (code de deux lettres, par exemple fr ou en).")); }
+    Ok(l.to_string())
+}
+
+/// Extrait la parole en WAV 16 kHz mono, seule forme que whisper lit.
+fn extract_wav(source: &Path, target: &Path, from: f64, duration: Option<f64>) -> Result<(), String> {
+    let mut run = cmd("ffmpeg");
+    run.args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{from:.3}")]);
+    if let Some(d) = duration { run.args(["-t", &format!("{d:.3}")]); }
+    run.arg("-i").arg(source).args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"]).arg(target);
+    let done = run.output().map_err(|_| "ffmpeg est introuvable.".to_string())?;
+    if !done.status.success() { return Err(format!("Le son n'a pas pu être extrait : {}", String::from_utf8_lossy(&done.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("raison inconnue"))); }
+    Ok(())
+}
+
+/// Lance le programme whisper donné sur un WAV et lit les mots. Séparé de `studio_transcribe` pour pouvoir l'essayer avec un faux programme.
+pub fn run_whisper(program: &Path, model: &Path, wav: &Path, language: &str, offset_seconds: f64) -> Result<Vec<Word>, String> {
+    let base = wav.with_extension("");
+    let done = cmd(&program.to_string_lossy()).args(["-m"]).arg(model).arg("-f").arg(wav)
+        .args(["-l", language, "-ml", "1", "-sow", "-oj", "-np", "-of"]).arg(&base).output()
+        .map_err(|e| format!("whisper n'a pas démarré : {e}"))?;
+    if !done.status.success() { return Err(format!("whisper a échoué (code {:?}) : {}", done.status.code(), String::from_utf8_lossy(&done.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("raison inconnue"))); }
+    let json = std::fs::read_to_string(base.with_extension("json")).map_err(|_| "whisper n'a rien écrit.".to_string())?;
+    parse_words(&json, offset_seconds)
+}
+
+/// Transcrit un fichier du Studio (ou un extrait `from`–`to`) : mots horodatés, prêts pour `video_captions`.
+#[tauri::command(async)]
+pub fn studio_transcribe(root: String, rel: String, from: Option<f64>, to: Option<f64>, language: Option<String>) -> Result<Transcript, String> {
+    let started = std::time::Instant::now();
+    let language = clean_language(language.as_deref())?;
+    let source = safe_join(&root, &rel)?;
+    let dirs = exe_dirs();
+    let program = find_whisper(&dirs).ok_or("La transcription locale n'est pas installée (whisper-cli absent). Lance « Installer le Studio » ou demande à l'IA de transcrire (audio_inspect).")?;
+    let model = find_model(&root, &dirs).ok_or_else(|| format!("Aucun modèle de voix : dépose un fichier ggml-*.bin dans {PACK_DIR} du dossier du Studio."))?;
+    let start = from.filter(|t| t.is_finite() && *t >= 0.0).unwrap_or(0.0);
+    let duration = to.filter(|t| t.is_finite() && *t > start).map(|t| t - start);
+    let folder = Path::new(&root).join("rendus").join("transcription");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let wav = folder.join(format!("{}-{}.wav", std::process::id(), rel.replace('/', "-")));
+    let outcome = extract_wav(&source, &wav, start, duration).and_then(|()| run_whisper(&program, &model, &wav, &language, start));
+    let _ = std::fs::remove_file(&wav);
+    let _ = std::fs::remove_file(wav.with_extension("json"));
+    let words = outcome?;
+    if words.is_empty() { return Err("Aucune parole reconnue dans ce passage (silence, musique seule, ou mauvaise langue).".into()); }
+    Ok(Transcript { words, language, model: model.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(), seconds: started.elapsed().as_secs_f64() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"{"transcription":[
+        {"offsets":{"from":0,"to":400},"text":" [_BEG_]"},
+        {"offsets":{"from":420,"to":800},"text":" Bonjour"},
+        {"offsets":{"from":800,"to":850},"text":","},
+        {"offsets":{"from":900,"to":1200},"text":" c'"},
+        {"offsets":{"from":1200,"to":1500},"text":"est"},
+        {"offsets":{"from":1500,"to":2000},"text":" [BLANK_AUDIO]"},
+        {"offsets":{"from":2100,"to":2600},"text":" moi"}]}"#;
+
+    #[test]
+    fn lit_les_mots_recolle_la_ponctuation_et_saute_les_reperes() {
+        let words = parse_words(SAMPLE, 0.0).unwrap();
+        let spoken: Vec<&str> = words.iter().map(|w| w.w.as_str()).collect();
+        assert_eq!(spoken, ["Bonjour,", "c'est", "moi"]);
+        assert_eq!((words[0].t, words[0].end), (0.42, 0.85));
+        assert_eq!((words[2].t, words[2].end), (2.1, 2.6));
+    }
+
+    #[test]
+    fn decale_les_instants_d_un_extrait() {
+        assert_eq!(parse_words(SAMPLE, 10.0).unwrap()[0].t, 10.42);
+    }
+
+    #[test]
+    fn refuse_une_sortie_inutilisable() {
+        assert!(parse_words("pas du json", 0.0).is_err());
+        assert!(parse_words("{}", 0.0).unwrap_err().contains("sans transcription"));
+    }
+
+    #[test]
+    fn prefere_le_modele_le_plus_precis() {
+        let d = std::env::temp_dir().join(format!("vh-whisper-models-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["ggml-tiny.bin", "ggml-small-q5_1.bin", "ggml-base.bin", "autre.bin", "ggml-note.txt"] { std::fs::write(d.join(n), b"x").unwrap(); }
+        let names: Vec<String> = models_in(&d).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(names, ["ggml-small-q5_1.bin", "ggml-base.bin", "ggml-tiny.bin"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dit_ce_qui_manque() {
+        let root = std::env::temp_dir().join(format!("vh-whisper-none-{}", std::process::id()));
+        assert!(find_model(&root.to_string_lossy(), &[]).is_none());
+        assert!(find_whisper(&[Some(root)]).is_none());
+    }
+
+    #[test]
+    fn la_langue_est_un_code_court() {
+        assert_eq!(clean_language(None).unwrap(), "fr");
+        assert_eq!(clean_language(Some(" en ")).unwrap(), "en");
+        assert!(clean_language(Some("fr; rm -rf")).is_err());
+        assert!(clean_language(Some("FR")).is_err());
+    }
+
+    /// Faux programme whisper (script Windows) : vérifie la chaîne complète sans le vrai modèle, avec un vrai fichier son extrait par ffmpeg.
+    #[cfg(windows)]
+    #[test]
+    fn la_chaine_complete_marche_avec_un_faux_whisper() {
+        let d = std::env::temp_dir().join(format!("vh-whisper-fake-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("canned.json"), SAMPLE).unwrap();
+        // le faux programme cherche l'argument `-of` et écrit le JSON canné à l'endroit demandé
+        std::fs::write(d.join("faux.cmd"), "@echo off\r\nset ici=%~dp0\r\n:suite\r\nif \"%~1\"==\"-of\" goto fin\r\nshift\r\ngoto suite\r\n:fin\r\ncopy /y \"%ici%canned.json\" \"%~2.json\" >nul\r\nexit /b 0\r\n").unwrap();
+        let wav = d.join("essai.wav");
+        extract_wav_for_test(&wav);
+        let outcome = run_whisper(&d.join("faux.cmd"), &d.join("ggml-tiny.bin"), &wav, "fr", 0.0);
+        let listing: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name()).collect();
+        let words = outcome.unwrap_or_else(|e| panic!("{e} ; contenu : {listing:?}"));
+        assert_eq!(words.len(), 3);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    fn extract_wav_for_test(wav: &Path) {
+        let done = cmd("ffmpeg").args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1", "-ac", "1", "-ar", "16000"]).arg(wav).output().unwrap();
+        assert!(done.status.success());
+    }
+}

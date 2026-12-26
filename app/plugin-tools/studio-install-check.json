@@ -1,0 +1,8 @@
+[
+ {
+  "name": "studio_install_check",
+  "description": "Runs the Studio self-test and reports it as a green/red list: Studio folder, ffmpeg and ffprobe versions, the required ffmpeg filters, a real one-second H.264 + AAC export read back with ffprobe, and Tesseract (optional). Writes the component versions to composants.json in the app data folder. Nothing is installed or downloaded; components ship with the installer. Use it first when a render or export fails, and paste the result in a bug report.",
+  "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+  "annotations": { "title": "Studio self-test", "readOnlyHint": true }
+ }
+]

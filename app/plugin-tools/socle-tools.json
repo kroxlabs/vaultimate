@@ -1,0 +1,166 @@
+[
+ {
+  "name": "tool_list",
+  "description": "The user's own tools, their waiting drafts, their MCP servers, and HOW to make a tool: call it before tool_write or tool_connect. id: the source of one tool. wait: returns when the user has answered your draft.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "wait": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List the user's own tools",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "tool_write",
+  "description": "Creates a tool inside Vaultimate for all the user's AIs, or changes one of theirs (give only what changes), when they ask for it. Read tool_list first. It is a draft: nothing runs until the user accepts it in the app.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Lowercase, digits, hyphens."
+    },
+    "title": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string",
+     "description": "When to use it: AIs read this."
+    },
+    "why": {
+     "type": "string",
+     "description": "One simple sentence for the user, in their language."
+    },
+    "files": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "content": {
+        "type": "string"
+       },
+       "remove": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "inputSchema": {
+     "type": "object",
+     "description": "JSON Schema of the arguments."
+    },
+    "readOnly": {
+     "type": "boolean",
+     "description": "True only if it changes nothing."
+    },
+    "env": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Names of the keys it needs (METEO_KEY), never values."
+    },
+    "timeout": {
+     "type": "number"
+    },
+    "command": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Create or change a tool"
+  }
+ },
+ {
+  "name": "tool_connect",
+  "description": "Connects an existing MCP server (Notion, GitHub, a database...) for all the user's AIs, from its official documentation. A draft, like tool_write. Secrets are written \"${NAME}\".",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "why": {
+     "type": "string"
+    },
+    "command": {
+     "type": "string"
+    },
+    "args": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "env": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "url": {
+     "type": "string"
+    },
+    "headers": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Connect a service"
+  }
+ },
+ {
+  "name": "tool_use",
+  "description": "Runs one of the user's tools by name (user_*, mcp_*) when it is not in your list yet.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "args": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Use one of the user's tools"
+  }
+ }
+]

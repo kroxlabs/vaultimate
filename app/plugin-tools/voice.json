@@ -1,0 +1,50 @@
+[
+ {
+  "name": "voice_list",
+  "description": "Lists the speech voices installed in Windows (name and language, for example Microsoft Hortense Desktop, fr-FR) that voice_say can use. Local, read-only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List local voices",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "voice_say",
+  "description": "Makes a voice-over locally with a Windows speech voice (no external service, nothing leaves the computer): reads `text` and writes a WAV file into sons/voix of the Studio. Returns its path and duration. Then add it to a film with video_edit: {op:'add', track:'son', src:<returned path>, tag:'voix', start:<seconds>, dur:<returned duration>}, and turn music ducking on with {op:'film', duck:true}. Default voice: the first French one; rate -5 (slow) to 5 (fast). One call per line of dialogue keeps timing easy. The voice is a plain synthetic one: say so to the user.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What to say, at most 5000 characters."
+    },
+    "voice": {
+     "type": "string",
+     "description": "Exact voice name from voice_list (optional)."
+    },
+    "language": {
+     "type": "string",
+     "description": "Language prefix used to pick a voice when none is named, default fr."
+    },
+    "rate": {
+     "type": "integer",
+     "minimum": -5,
+     "maximum": 5,
+     "description": "Speed, 0 is normal."
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Make a local voice-over",
+   "readOnlyHint": false
+  }
+ }
+]

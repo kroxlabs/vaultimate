@@ -1,0 +1,14 @@
+[
+ {
+  "name": "marker_list",
+  "description": "The passages the human highlighted in the films of the Studio, to rework (id film#tag, film, time range, their note, and any reply already given). There is ONE marker system: these highlighted passages are the same ones video_read shows for a film. This lists them for ALL films of the Studio at once.",
+  "inputSchema": { "type": "object", "properties": { "film": { "type": "string", "description": "Only the passages of this video id (see video_list)." }, "space": { "type": "string", "description": "Ignored: the Studio has ONE fixed folder per machine, the same whichever workspace is open." } }, "additionalProperties": false },
+  "annotations": { "title": "Passages to rework", "readOnlyHint": true }
+ },
+ {
+  "name": "marker_reply",
+  "description": "Answer a highlighted passage with a suggestion (what to change, a better title, a cut point). Same as video_edit {op:'reply'}: it appears under the passage, the previous state of the film is kept as a version, and the human decides. Once handled, remove the passage with video_edit {op:'resolve', tag}.",
+  "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "film#tag, as listed by marker_list." }, "text": { "type": "string" }, "space": { "type": "string", "description": "Ignored: the Studio has ONE fixed folder per machine, the same whichever workspace is open." } }, "required": ["id", "text"], "additionalProperties": false },
+  "annotations": { "title": "Reply to a passage" }
+ }
+]

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": [
+      "binaries/ffmpeg",
+      "binaries/ffprobe",
+      "binaries/vaultimate"
+    ],
+    "resources": {
+      "binaries/ffmpeg-licence/": "ffmpeg-licence/",
+      "binaries/tesseract/": "tesseract/",
+      "binaries/tesseract-licences/": "tesseract-licences/",
+      "binaries/whisper/": "whisper/",
+      "binaries/whisper-licences/": "whisper-licences/"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
+    }
+  }
+}

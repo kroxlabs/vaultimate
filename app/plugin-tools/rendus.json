@@ -1,0 +1,71 @@
+[
+ {
+  "name": "render_job",
+  "description": "Guards every paid or sensitive render (voice, voice clone, lipsync, avatar, face swap, generated video/image/3D). The Studio holds no API key and calls nothing itself: you run the provider, but only through this log. 1) action 'propose' {task, model, characters (character ids) or invented:true, input, estimate, currency, basis}: refused if a real person's character has no recorded consent, or if a face/voice task names no character; the estimate must come from the provider's current price page. 2) Tell the human the cost; only if they say yes in the chat, 'approve' {id, said: their words}. Never approve on your own. 3) Run it, then 'report' {id, cost, out} (or failed:true): the file is recorded as generated in the provenance and the export gets a 'generated content' mark. 'list' shows jobs and the total spent (the cost counter).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "propose",
+      "approve",
+      "refuse",
+      "report"
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "task": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string"
+    },
+    "characters": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "invented": {
+     "type": "boolean"
+    },
+    "input": {
+     "type": "string"
+    },
+    "estimate": {
+     "type": "number"
+    },
+    "currency": {
+     "type": "string"
+    },
+    "basis": {
+     "type": "string"
+    },
+    "said": {
+     "type": "string"
+    },
+    "cost": {
+     "type": "number"
+    },
+    "out": {
+     "type": "string"
+    },
+    "failed": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "render_job",
+   "readOnlyHint": false
+  }
+ }
+]

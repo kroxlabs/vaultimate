@@ -1,0 +1,56 @@
+[
+ {
+  "name": "media_quality",
+  "description": "Measures a video or a photo of the Studio folder with ffmpeg, locally (no API, no GPU): its size, the CUTS inside a long rush (so you can split it into shots), how BLURRY it is (to pick the sharpest of several takes or photos; no absolute threshold is claimed), and BLACK BARS around the picture (to crop or use fit cover). With id (a film) it also says if the media would be enlarged too much in that film. Use it on real photos before photo_animate and on rushes before the derush. Read only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "threshold": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  },
+  "annotations": {
+   "title": "media_quality",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "media_sync",
+  "description": "Syncs two takes of the same scene by their SOUND (two cameras, or a camera and a separate microphone), locally. Gives the offset in seconds between a and b, a confidence (below 0.4: do not trust), and how to place them on the timeline. They need a sound in common (voice, clap, ambience). Optional max_offset (seconds searched each way, default 20) and seconds (how much of each file is compared, default 90). Read only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string"
+    },
+    "b": {
+     "type": "string"
+    },
+    "max_offset": {
+     "type": "number"
+    },
+    "seconds": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "annotations": {
+   "title": "media_sync",
+   "readOnlyHint": true
+  }
+ }
+]

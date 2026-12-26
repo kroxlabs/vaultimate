@@ -1,0 +1,53 @@
+[
+ {
+  "name": "addon_list",
+  "description": "Lists what the Studio can use beyond its built-in tools: installed add-ons by kind (outil = executable tool, bruitage, musique, voix, police, element, modele) with their folder and license, and the proposals still waiting for the human. Installed tools are run with tool_run.",
+  "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+  "annotations": { "title": "List Studio add-ons", "readOnlyHint": true }
+ },
+ {
+  "name": "addon_propose",
+  "description": "Proposes an add-on for the Studio: sound effects, music, voices, fonts, elements, models (data only) or a tool with code (kind \"outil\"). Nothing is downloaded or run: the proposal waits in the Studio's Outils tab, where the human sees the source, license, size and SHA-256 of every file and installs it or not. On install every file is fetched over HTTPS and its size and SHA-256 must match exactly, then it is stored in the Studio structure (outils/<id>, sons/bruitages/<id>, sons/musiques/<id>, voix/<id>, polices/<id>, elements/<id>, modeles/<id>). Data add-ons may not contain programs. A tool declares run.cmd (one of its files), run.args (\"{args}\" is replaced by the arguments given to tool_run) and access.read / access.write: the only Studio folders whose files can be passed to it. Only propose files whose exact size and SHA-256 you verified from the official source, under a license that allows this use.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "manifest": {
+     "type": "object",
+     "description": "The add-on manifest.",
+     "properties": {
+      "v": { "type": "integer", "enum": [1] },
+      "id": { "type": "string", "description": "Lowercase letters, digits and dashes, 60 max (e.g. whisper-cpp, pluie-douce)." },
+      "name": { "type": "string" },
+      "version": { "type": "string", "description": "e.g. 1.7.2" },
+      "kind": { "type": "string", "enum": ["outil", "bruitage", "musique", "voix", "police", "element", "modele"] },
+      "description": { "type": "string", "description": "What it does and why the Studio needs it, for the human." },
+      "license": { "type": "object", "properties": { "id": { "type": "string", "description": "SPDX id, e.g. CC0-1.0, CC-BY-4.0, OFL-1.1, MIT, Apache-2.0" }, "url": { "type": "string" }, "attribution": { "type": "string", "description": "Credit line required by the license, if any." } }, "required": ["id"] },
+      "source": { "type": "object", "properties": { "url": { "type": "string", "description": "https:// page of the official source." }, "author": { "type": "string" } }, "required": ["url"] },
+      "files": { "type": "array", "items": { "type": "object", "properties": { "path": { "type": "string", "description": "Relative path inside the add-on folder (letters, digits, . - _ and /)." }, "url": { "type": "string", "description": "https:// download address of this exact file." }, "sha256": { "type": "string" }, "bytes": { "type": "integer" } }, "required": ["path", "url", "sha256", "bytes"] } },
+      "run": { "type": "object", "description": "Tools only.", "properties": { "cmd": { "type": "string" }, "args": { "type": "array", "items": { "type": "string" } }, "timeout": { "type": "integer", "description": "Seconds, 1 to 3600 (default 600)." } }, "required": ["cmd"] },
+      "access": { "type": "object", "description": "Tools only: Studio folders (e.g. rush, sons/voix, exports) whose files may be passed to the tool.", "properties": { "read": { "type": "array", "items": { "type": "string" } }, "write": { "type": "array", "items": { "type": "string" } } } }
+     },
+     "required": ["v", "id", "name", "version", "kind", "license", "source", "files"]
+    }
+   },
+   "required": ["manifest"],
+   "additionalProperties": false
+  },
+  "annotations": { "title": "Propose a Studio add-on", "readOnlyHint": false }
+ },
+ {
+  "name": "tool_run",
+  "description": "Runs a tool the human installed in the Studio (see addon_list). It runs with the Studio folder as working directory. Pass files as \"studio:<relative path>\" (e.g. studio:rush/clip.mp4, studio:sons/voix/out.wav): only paths under the folders the tool declared in access are accepted; other arguments are plain words without path separators. Returns the exit code, stdout and stderr (cut at 24 kB). Long runs answer with a task id: fetch the result with task_result. Every run is written to the Studio journal.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": { "type": "string", "description": "The installed tool's id." },
+    "args": { "type": "array", "items": { "type": "string" }, "description": "Arguments, inserted where the manifest says {args}." },
+    "timeout": { "type": "integer", "description": "Seconds, 1 to 3600; default from the manifest or 600." }
+   },
+   "required": ["id"],
+   "additionalProperties": false
+  },
+  "annotations": { "title": "Run an installed Studio tool", "readOnlyHint": false }
+ }
+]

@@ -1,0 +1,111 @@
+[
+ {
+  "name": "video_from_script",
+  "description": "Turns a structured script into a new film in the Studio: one background shot per scene (an image or video from the Studio, or a plain colour), the lines shown one after the other as on-screen text (one colour per character), optional hook first, and music under everything with ducking. With voice:true, each line is also spoken by the local Windows voice (voice_say) and the shot lengths follow the real voice lengths; or give each line's `voice` file yourself. Scenes: up to 30, lines up to 40 per scene. Line length defaults to reading time (2.5 words/s, 1.5 to 8 s). Returns the new film id; refine it afterwards with video_edit, add subtitles with video_captions.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "vertical",
+      "paysage",
+      "carre",
+      "portrait"
+     ],
+     "description": "Default vertical (1080x1920)."
+    },
+    "hook": {
+     "type": "string",
+     "description": "Opening line shown for 3 s before the first scene."
+    },
+    "music": {
+     "type": "string",
+     "description": "Music file in the Studio (for example from music_make) played under the whole film."
+    },
+    "voice": {
+     "type": "boolean",
+     "description": "Speak every line with the local voice (needs Windows voices)."
+    },
+    "characters": {
+     "type": "boolean",
+     "description": "Each line is played by a built-in 2D character (one per speaker name in who) whose mouth follows the voice; implies voice. Scenes may set decor (chambre, rue, ciel, bureau, nuit); lines may set expression and pose."
+    },
+    "voiceName": {
+     "type": "string"
+    },
+    "language": {
+     "type": "string",
+     "description": "Voice language, default fr."
+    },
+    "scenes": {
+     "type": "array",
+     "maxItems": 30,
+     "items": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string"
+       },
+       "dur": {
+        "type": "number",
+        "description": "Minimum scene length in seconds."
+       },
+       "src": {
+        "type": "string",
+        "description": "Studio path of an image or video used as the background."
+       },
+       "fill": {
+        "type": "string",
+        "description": "Background colour when there is no src, for example #112233."
+       },
+       "music": {
+        "type": "string"
+       },
+       "lines": {
+        "type": "array",
+        "maxItems": 40,
+        "items": {
+         "type": "object",
+         "properties": {
+          "who": {
+           "type": "string",
+           "description": "Character speaking."
+          },
+          "text": {
+           "type": "string"
+          },
+          "dur": {
+           "type": "number"
+          },
+          "voice": {
+           "type": "string",
+           "description": "Studio path of the spoken line (sons/voix/...)."
+          }
+         },
+         "required": [
+          "text"
+         ]
+        }
+       }
+      },
+      "required": [
+       "lines"
+      ]
+     }
+    }
+   },
+   "required": [
+    "scenes"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Create a film from a script",
+   "readOnlyHint": false
+  }
+ }
+]

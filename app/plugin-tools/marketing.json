@@ -1,0 +1,537 @@
+[
+ {
+  "name": "content_list",
+  "description": "List short-form video pieces (ideas to published) with the human's open idea requests. Abandoned pieces are hidden unless status=abandonné.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "proposé",
+      "idée",
+      "script",
+      "tourné",
+      "monté",
+      "programmé",
+      "publié",
+      "abandonné"
+     ]
+    },
+    "platform": {
+     "type": "string",
+     "enum": [
+      "tiktok",
+      "reels",
+      "shorts",
+      "autre"
+     ]
+    },
+    "campaign": {
+     "type": "string",
+     "description": "Campaign id or name."
+    },
+    "limit": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List content pieces",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "content_add",
+  "description": "Propose a short video idea (status proposé). The human accepts or rejects it; you cannot accept it yourself.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "hook": {
+     "type": "string",
+     "description": "What is said/shown in the first 3 seconds."
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "face-camera",
+      "ecran",
+      "montage",
+      "tendance",
+      "carrousel",
+      "autre"
+     ],
+     "description": "face-camera = talking head, ecran = screen recording, montage = edit, tendance = trend."
+    },
+    "platform": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "tiktok",
+       "reels",
+       "shorts",
+       "autre"
+      ]
+     },
+     "description": "Platforms: tiktok, reels (Instagram), shorts (YouTube), autre."
+    },
+    "script": {
+     "type": "string"
+    },
+    "shots": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Shot list, one shot per item."
+    },
+    "campaign": {
+     "type": "string",
+     "description": "Campaign id or name."
+    },
+    "planned": {
+     "type": "string",
+     "description": "Suggested date YYYY-MM-DD."
+    },
+    "notes": {
+     "type": "string"
+    },
+    "request": {
+     "type": "string",
+     "description": "Id of the human idea request this answers (see marketing_inbox)."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    },
+    "style": {
+     "type": "string",
+     "description": "The style (way of making videos) of this piece, e.g. 'face caméra punchy'. Each style has a trust level set by the human; the reply tells you what it allows."
+    }
+   },
+   "required": [
+    "title",
+    "hook",
+    "platform"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Propose a content idea",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "content_update",
+  "description": "Edit a piece (script, shots, hook, notes, campaign, planned date, Studio montage name) or move it through idée/script/tourné/monté. Only the human accepts ideas, schedules (programmé) and publishes (publié).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "hook": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "face-camera",
+      "ecran",
+      "montage",
+      "tendance",
+      "carrousel",
+      "autre"
+     ],
+     "description": "face-camera = talking head, ecran = screen recording, montage = edit, tendance = trend."
+    },
+    "platform": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "tiktok",
+       "reels",
+       "shorts",
+       "autre"
+      ]
+     },
+     "description": "Platforms: tiktok, reels (Instagram), shorts (YouTube), autre."
+    },
+    "script": {
+     "type": "string"
+    },
+    "shots": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "notes": {
+     "type": "string",
+     "description": "Notes and learnings."
+    },
+    "campaign": {
+     "type": "string"
+    },
+    "planned": {
+     "type": "string",
+     "description": "YYYY-MM-DD, empty to clear."
+    },
+    "montage": {
+     "type": "string",
+     "description": "Name of the linked Studio montage or scene."
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "idée",
+      "script",
+      "tourné",
+      "monté",
+      "abandonné"
+     ]
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    },
+    "style": {
+     "type": "string",
+     "description": "The style (way of making videos) of this piece, e.g. 'face caméra punchy'. Each style has a trust level set by the human; the reply tells you what it allows."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Update a content piece",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "content_metrics",
+  "description": "Record the metrics of a published piece (totals across platforms).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "views": {
+     "type": "number"
+    },
+    "likes": {
+     "type": "number"
+    },
+    "comments": {
+     "type": "number"
+    },
+    "shares": {
+     "type": "number"
+    },
+    "saves": {
+     "type": "number"
+    },
+    "follows": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Record content metrics",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "content_link",
+  "description": "Link a content piece to its film in the Studio, to learn what works: freezes the film's edit measures (duration, shots, cuts per 10 s, first cut, text reading speed), keeps that exact film as a saved version, and notes the reference it follows (optional ref = path of a reference analysed with reference_analyse). The piece must already have a film (montage). Once the piece is published with metrics, marketing_report compares edit measures with views, with the numbers of pieces in each group. Call it again after the film changes. Measures come from the Studio, not from you.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "piece id (content_list)"
+    },
+    "ref": {
+     "type": "string",
+     "description": "path of an analysed reference the film follows (optional)"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Link a piece to its film",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "style_report",
+  "description": "Styles and their trust levels: for each style, the human's level (one by one, batch, or exceptions only), how many pieces and published pieces, median views against the overall median, and the rule the level gives you (how many pieces you may prepare before asking for validation). You may suggest raising or lowering a level when the numbers support it; only the human changes it. Publishing and scheduling stay the human's at every level.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Styles and trust levels",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "publish_prepare",
+  "description": "PREPARE the publication of an accepted piece on a network: tiktok (default), reels (Instagram Reels), shorts (YouTube Shorts) or youtube (long video). Give the exported video file of the workspace (.mp4, .mov, .webm; the Studio reads its duration, size and format itself), the caption (hashtags included; 2200 characters on TikTok and Reels, description 5000 on YouTube) and, for shorts and youtube, a title (100 characters at most). Format, duration and text limits of the network are checked and shown as warnings (see also video_deliver on the film). NOTHING is sent. TikTok: the human opens 'Publier sur TikTok' on the piece, sees the options TikTok allows for their account, edits the caption, chooses who can see the video, accepts TikTok's declaration and clicks Publish. Other networks: the human opens a ready-to-upload package (title, text, checks), uploads the video by hand on the network and marks the piece published. Set aigc true if the video is AI-generated or heavily AI-edited (TikTok requires the label). Call again to replace the draft. privacy is only a TikTok suggestion ('SELF_ONLY' is private); the human chooses.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "piece id (content_list)"
+    },
+    "file": {
+     "type": "string",
+     "description": "path of the exported video in the workspace, e.g. projets/<film>/exports/<name>.mp4"
+    },
+    "caption": {
+     "type": "string"
+    },
+    "privacy": {
+     "type": "string",
+     "enum": [
+      "PUBLIC_TO_EVERYONE",
+      "MUTUAL_FOLLOW_FRIENDS",
+      "FOLLOWER_OF_CREATOR",
+      "SELF_ONLY"
+     ]
+    },
+    "aigc": {
+     "type": "boolean"
+    },
+    "brand_organic": {
+     "type": "boolean"
+    },
+    "brand_content": {
+     "type": "boolean"
+    },
+    "disable_comment": {
+     "type": "boolean"
+    },
+    "disable_duet": {
+     "type": "boolean"
+    },
+    "disable_stitch": {
+     "type": "boolean"
+    },
+    "cover_ms": {
+     "type": "number",
+     "description": "timestamp of the cover frame in milliseconds"
+    },
+    "note": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    },
+    "network": {
+     "type": "string",
+     "enum": [
+      "tiktok",
+      "reels",
+      "shorts",
+      "youtube"
+     ],
+     "description": "target network (default tiktok)"
+    },
+    "title": {
+     "type": "string",
+     "description": "video title, required on shorts and youtube (100 characters at most)"
+    }
+   },
+   "required": [
+    "id",
+    "file"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Prepare a publication",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "publish_read",
+  "description": "Read the publication prepared for a piece (file, caption, proposed settings, state: prepared, sending, published or failed, last error, TikTok post id) with warnings (horizontal video, very short, missing AI label).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Read a prepared publication",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "campaign_set",
+  "description": "Create a campaign/theme, or update one by id or name.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string"
+    },
+    "audience": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string",
+     "description": "Key message."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Create or update a campaign",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "campaign_list",
+  "description": "List campaigns with goal, audience, key message and results.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List campaigns",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "content_ideas_request",
+  "description": "Record a request for ideas (e.g. what the human asked you in chat) so it shows in the app. Answer it with content_add request=<id>.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What ideas are wanted about: topic, audience, tone."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Note an idea request",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "marketing_inbox",
+  "description": "What the human expects from agents: open idea requests, proposals waiting, recently rejected ideas, cadence alert.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Marketing inbox",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "marketing_report",
+  "description": "Plain-text synthesis: what performs by format, platform, hook type and campaign; top pieces; posting cadence and gaps.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "period": {
+     "type": "number",
+     "description": "Days to look back (7-365, default 28)."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Marketing report",
+   "readOnlyHint": true
+  }
+ }
+]

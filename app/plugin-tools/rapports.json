@@ -1,0 +1,187 @@
+[
+ {
+  "name": "report_submit",
+  "description": "Submit the DIGEST of a long report so the user can read it in 5 seconds: a short summary (10 lines max), the flow as nodes + edges (a schema, not prose), the decisions you need from the user, your doubts (what you assumed or could not verify) and what you tested. The user decides, corrects your flow and comments; read their changes later with report_read. You can never mark a decision as decided.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "summary": {
+     "type": "string",
+     "description": "10 lines max, plain text."
+    },
+    "nodes": {
+     "type": "array",
+     "description": "Steps of the flow, in order. String or {id, label, kind, note}. kind: step | decision | risk | data | external | done.",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "label": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "step",
+           "decision",
+           "risk",
+           "data",
+           "external",
+           "done"
+          ]
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "label"
+        ]
+       }
+      ]
+     }
+    },
+    "edges": {
+     "type": "array",
+     "description": "Links {from, to, label?} by node id or label, or \"a -> b\". Omitted: nodes are chained in order.",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "from",
+         "to"
+        ]
+       }
+      ]
+     }
+    },
+    "decisions_needed": {
+     "type": "array",
+     "description": "Questions only the user can answer.",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "question": {
+          "type": "string"
+         },
+         "options": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "context": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "question"
+        ]
+       }
+      ]
+     }
+    },
+    "doubts": {
+     "type": "array",
+     "description": "Things you assumed or could not verify.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "tested": {
+     "type": "array",
+     "description": "What you actually checked (and the result).",
+     "items": {
+      "type": "string"
+     }
+    },
+    "source": {
+     "type": "string",
+     "description": "Path or URL of the full report (optional)."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "summary"
+   ]
+  },
+  "annotations": {
+   "title": "report submit",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "report_read",
+  "description": "Read a report with the user's corrections to your flow, comments on steps, decisions and verdicts on your doubts, clearly separated from what you submitted. The user's version wins. Default: the newest report.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "report read",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "report_list",
+  "description": "List submitted reports (newest first) with unread state, pending decisions and number of user corrections.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "report list",
+   "readOnlyHint": true
+  }
+ }
+]

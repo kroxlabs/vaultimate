@@ -1,0 +1,108 @@
+[
+ {
+  "name": "video_derush",
+  "description": "DERUSH a clip of a film: removes dead air, retakes and filler words, each cut with its reason. Silences (and, for a screen capture, frozen picture + silence) are measured here with ffmpeg; retakes and fillers need a transcript that YOU provide (transcribe the excerpt of audio_inspect with excerpt:true) as \"segments\" [{start,end,text}] and optionally \"words\" [{start,end,text}], in seconds of the SOURCE file. Without apply:true nothing changes: you get the plan (what would go, why, how much time). Show it to the human, then call again with apply:true: the film is versioned, the cuts go through video_edit, and the human can undo. Pauses shorter than max_pause are kept (breathing), a margin of speech is always kept, the last take of a repeated sentence is kept. Run video_check/video_view afterwards to verify no word is cut and no jump is awkward.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "video id (video_list)"
+    },
+    "tag": {
+     "type": "string",
+     "description": "only this video block (default: every block that plays a video file)"
+    },
+    "src": {
+     "type": "string",
+     "description": "which source the transcript belongs to, when the film uses several"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "face",
+      "screen"
+     ],
+     "description": "face: talking head (silences, retakes, fillers). screen: screen capture (only what is silent AND frozen). Default face."
+    },
+    "segments": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "number"
+       },
+       "end": {
+        "type": "number"
+       },
+       "text": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "start",
+       "end",
+       "text"
+      ]
+     }
+    },
+    "words": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "number"
+       },
+       "end": {
+        "type": "number"
+       },
+       "text": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "start",
+       "end",
+       "text"
+      ]
+     }
+    },
+    "max_pause": {
+     "type": "number",
+     "description": "seconds of silence kept as breathing (default 0.5)"
+    },
+    "min_keep": {
+     "type": "number",
+     "description": "a kept piece shorter than this between two cuts is removed too (default 0.5)"
+    },
+    "noise_db": {
+     "type": "number",
+     "description": "silence threshold in dB (default -35; raise toward -25 for a noisy room)"
+    },
+    "pick": {
+     "type": "string",
+     "enum": ["last", "best"],
+     "description": "Which take to keep when the same sentence is said several times: last (default) or best (the most complete, fewest hesitations and gaps according to the transcript)."
+    },
+    "retakes": {
+     "type": "boolean"
+    },
+    "fillers": {
+     "type": "boolean"
+    },
+    "apply": {
+     "type": "boolean",
+     "description": "true to make the cuts; absent or false only shows the plan"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "annotations": {
+   "title": "Derush a clip"
+  }
+ }
+]

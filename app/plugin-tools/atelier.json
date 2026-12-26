@@ -1,0 +1,177 @@
+[
+ {
+  "name": "production_chain",
+  "description": "Shows the production chain of a video (idea, research, script, storyboard, shooting or generation, derush, edit, verification, publication): for each step its input, output, check and the Studio tools to use. Follow it, and do not skip a check. Pass step to read one step.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "step": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "production_chain",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "model_pick",
+  "description": "Picks the AI model or tool for a task (transcription, voix, clone-voix, lipsync, avatar, face-swap, video-generee, image, 3d, musique, derush): returns the best candidate and a cheaper alternative, with where it runs (local or API), cost class, and OUR test score if the human recorded one. Prices and names change fast: confirm before paying and tell the human the cost first. Nothing heavy runs on this machine (no GPU). With action:'rate' you record a test result (task, name, score 0-10, note) so the next choice uses it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task": {
+     "type": "string"
+    },
+    "priority": {
+     "type": "string",
+     "enum": [
+      "quality",
+      "cost"
+     ]
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "pick",
+      "rate"
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "score": {
+     "type": "number"
+    },
+    "note": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "model_pick",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "idea_bank",
+  "description": "The idea bank of the Studio: add, list (best first, optional query), update (score, results after publication, refs) or remove an idea. Link ideas to references (reference_list ids) and write the results back so 'what works' feeds the next idea.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "add",
+      "update",
+      "remove"
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "angle": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "score": {
+     "type": "number"
+    },
+    "refs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "results": {
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "idea_bank",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "character",
+  "description": "Character sheets, to stay consistent from one video to the next: look, voice, style, reference face (a Studio file path), 3D model. kind 'inventé' (invented) is free to use. kind 'réel' (a real person, the user or an actor) is NOT usable for face or voice work until the sheet records consent: {who, date YYYY-MM-DD, scope, proof}. Never use a real person's face or voice without it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "read",
+      "save",
+      "remove"
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "inventé",
+      "réel"
+     ]
+    },
+    "look": {
+     "type": "string"
+    },
+    "voice": {
+     "type": "string"
+    },
+    "style": {
+     "type": "string"
+    },
+    "face": {
+     "type": "string"
+    },
+    "model3d": {
+     "type": "string"
+    },
+    "consent": {
+     "type": "object",
+     "properties": {
+      "who": {
+       "type": "string"
+      },
+      "date": {
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "proof": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "character",
+   "readOnlyHint": false
+  }
+ }
+]

@@ -1,0 +1,72 @@
+[
+ {
+  "name": "character_list",
+  "description": "Lists the built-in 2D characters (drawn by code, no image or licence involved), backdrops, poses and expressions available to character_talk and video_from_script {characters:true}. Read-only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List 2D characters",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "character_talk",
+  "description": "A built-in 2D character says one line: the clip (1080x1920, voice included) shows the character on a backdrop with the mouth following the loudness of the voice and the eyes blinking. Give `voice` (a sound file already in the Studio, for example from voice_say) or `text` (spoken by the local Windows voice). Saved in rush/personnages; add it to a film with video_edit {op:'add', track:'video', src:<path>, fit:'cover'}. Simple cartoon style: tell the user. For a whole story use video_from_script with characters:true.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "character": {
+     "type": "string",
+     "description": "Character id or name from character_list, default lea."
+    },
+    "text": {
+     "type": "string"
+    },
+    "voice": {
+     "type": "string",
+     "description": "Studio path of the voice sound file."
+    },
+    "decor": {
+     "type": "string",
+     "enum": [
+      "chambre",
+      "rue",
+      "ciel",
+      "bureau",
+      "nuit"
+     ]
+    },
+    "pose": {
+     "type": "string",
+     "enum": [
+      "debout",
+      "bras-leves",
+      "penche"
+     ]
+    },
+    "expression": {
+     "type": "string",
+     "enum": [
+      "neutre",
+      "content",
+      "triste",
+      "surpris",
+      "colere"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "description": "Short name added to the clip file."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Make a character talk",
+   "readOnlyHint": false
+  }
+ }
+]

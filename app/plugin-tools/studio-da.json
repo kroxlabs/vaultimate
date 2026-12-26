@@ -1,0 +1,83 @@
+[
+ {
+  "name": "da_list",
+  "description": "Lists the art directions (DA): one per product, plus \"Général\" which applies to everything. Each says which elements, fonts, colors, tempo, loudness and banned effects to use. Read them before creating, set the product's on the film (video_edit {op:\"film\", da}), then YOU choose what to use.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List art directions",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "da_save",
+  "description": "Creates or completes an art direction when the human describes one in the chat (\"for product X use…\", \"never flash\"), or when you define one yourself for a product. Fields you omit are kept. Use name \"Général\" for rules that apply to every video. Fonts must be available ones, elements existing ones (element_list; create your own with element_save). bans: rebond, pulsation, flash, secousse, glitch, whoosh (refused to agents afterwards). Never invent a restriction the human did not ask for.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "da": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "notes": {
+       "type": "string"
+      },
+      "elements": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "fonts": {
+       "type": "object",
+       "properties": {
+        "titre": {
+         "type": "string"
+        },
+        "texte": {
+         "type": "string"
+        }
+       }
+      },
+      "colors": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "#RRGGBB"
+      },
+      "bpm": {
+       "type": "number"
+      },
+      "loudness": {
+       "type": "number",
+       "description": "LUFS, e.g. -14"
+      },
+      "bans": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "name"
+     ]
+    }
+   },
+   "required": [
+    "da"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Write an art direction",
+   "readOnlyHint": false
+  }
+ }
+]

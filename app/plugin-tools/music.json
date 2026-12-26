@@ -1,0 +1,40 @@
+[
+ {
+  "name": "music_make",
+  "description": "Composes a royalty-free background music track locally, synthesized note by note by Vaultimate (no sample, no third-party track, nothing downloaded, no licence to track), and writes it as WAV into sons/musiques of the Studio. Styles: calme (soft pad and slow arpeggio), energique (kick, hats, bass, arpeggio), suspense (low drone and pulse), joyeux (major, claps). 10 to 180 seconds, tempo 60 to 180 BPM. Same settings always give the same music. Then add it with video_edit: {op:'add', track:'son', src:<returned path>, tag:'musique', start:0, dur:<seconds>, volume:0.35} and keep music under speech with {op:'film', duck:true}. It is plain synthetic music: tell the user.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "style": {
+     "type": "string",
+     "enum": [
+      "calme",
+      "energique",
+      "suspense",
+      "joyeux"
+     ]
+    },
+    "seconds": {
+     "type": "number",
+     "minimum": 10,
+     "maximum": 180,
+     "description": "Length, default 30."
+    },
+    "bpm": {
+     "type": "number",
+     "minimum": 60,
+     "maximum": 180,
+     "description": "Tempo, default depends on the style."
+    }
+   },
+   "required": [
+    "style"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Compose background music",
+   "readOnlyHint": false
+  }
+ }
+]

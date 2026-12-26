@@ -1,0 +1,22 @@
+[
+ {
+  "name": "studio_more",
+  "description": "The other Studio tools, used now and then: posters, content calendar and publishing, references, photos and cutouts, 3D models, characters, voices, music and sound effects, tempo, variants and versions, reframing, elements, art direction, add-ons, the user's markers. {} lists them; {name} explains one; {name, args} runs it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "args": {
+     "type": "object",
+     "description": "The arguments of that tool."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "More Studio tools"
+  }
+ }
+]

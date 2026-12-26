@@ -1,0 +1,779 @@
+[
+ {
+  "name": "poster_view",
+  "description": "SEE a poster: returns the real rendered image (the same drawing as the editor preview and the PNG export) plus a text caption listing every layer, and saves the PNG in rendus/ (path in the caption). Use it before and after each proposal to check your work. which: 'current' (default) or 'pending' (your waiting proposal, not yet accepted). zoom {x,y,w,h} (each 0 to 1, a fraction of the poster) looks closely at one area; max is the longest side in pixels (256 to 1536, default 1024).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "which": {
+     "type": "string",
+     "enum": [
+      "current",
+      "pending"
+     ]
+    },
+    "zoom": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ]
+    },
+    "max": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "poster_diff",
+  "description": "See what your waiting proposal changes: the list of changed, added and removed parts (by tag) plus the image of the proposal with the changed areas highlighted. Errors if the poster has no proposal. Check it before you tell the user the proposal is ready.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "max": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "poster_measures",
+  "description": "Measure a poster in numbers (no opinion): each text's size in px and % of the height, its contrast ratio against a solid background (unknown over images), text overflowing the frame or its box, texts overlapping, a layer in front hiding text. which: 'current' (default) or 'pending'.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "which": {
+     "type": "string",
+     "enum": [
+      "current",
+      "pending"
+     ]
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "poster_check",
+  "description": "Check a poster against the criteria the human wrote in a Brief. Criteria lines like 'contraste_texte >= 4.5', 'taille_texte_min >= 3' (% of height), 'debordement = 0', 'chevauchement = 0' are measured and reported MET / FAILED (with the gap) / UNKNOWN; other criteria are listed for you to judge with poster_view. which: 'current' (default) or 'pending'.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "poster id"
+    },
+    "brief": {
+     "type": "string",
+     "description": "brief id (brief_list)"
+    },
+    "which": {
+     "type": "string",
+     "enum": [
+      "current",
+      "pending"
+     ]
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id",
+    "brief"
+   ]
+  }
+ },
+ {
+  "name": "video_measures",
+  "description": "Measure a video edit in numbers (no opinion): number and length of shots, cuts per 10 s, each text's reading speed (chars/s), size, contrast ratio (unknown over a media shot) and visibility window, texts colliding, sounds that start after the end.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_check",
+  "description": "Check a video edit against the criteria the human wrote in a Brief. Criteria lines like 'duree_max_s <= 30', 'plan_min_s >= 0.8', 'lecture_max_cps <= 17', 'taille_texte_min >= 4' (% of the short side), 'contraste_texte >= 4.5', 'chevauchement_texte = 0' are measured and reported MET / FAILED (with the gap) / UNKNOWN; other criteria are listed for you to judge.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "video id"
+    },
+    "brief": {
+     "type": "string",
+     "description": "brief id (brief_list)"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id",
+    "brief"
+   ]
+  }
+ },
+ {
+  "name": "video_view",
+  "description": "SEE a video edit: returns the real frame at time t (seconds), rendered by ffmpeg with the same engine as the export, plus a caption of what is on screen (shot, camera, transition, visible texts); the PNG is also saved in rendus/ (path in the caption). Check the key moments before you tell the user the edit is ready. max is the longest side in pixels (256 to 1024, default 640). Needs ffmpeg and a few seconds per call; long films take longer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "t": {
+     "type": "number",
+     "description": "seconds from the start (default 0)"
+    },
+    "max": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_listen",
+  "description": "LISTEN to a video edit: ffmpeg analyses the mix the export would produce and returns numbers (integrated loudness in LUFS, loudness range, peak in dBFS, the list of silences of 0.3 s or more with their times) plus an image of the loudness curve over the whole film (also saved in rendus/). Pass brief (a brief id) to check its sound rules: niveau_min_lufs, niveau_max_lufs, crete_max_dbfs, silence_max_s (e.g. \"niveau_max_lufs <= -14\"). Speech transcription is not done here: the user's AI transcribes by its own means. Needs ffmpeg; the whole film is decoded, so long films take longer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "brief": {
+     "type": "string",
+     "description": "Brief id whose sound rules are checked (optional)"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_sheet",
+  "description": "SEE the whole video edit at a glance: a contact sheet, n frames (3, 6, 9 or 12; default 6) evenly spaced over the film, 3 per row, in ONE image rendered by ffmpeg in one pass (same engine as the export), plus a caption listing the time, shot and visible texts of each thumbnail. Saved in rendus/. max = width of one thumbnail in pixels (160 to 480, default 320). frames 'shots' = ONE frame per shot of the film (a moment just after each shot begins; at most 12, the first and last always included) instead of evenly spaced ones: the quickest way to check every shot, its look, its effects and its text. Use it to judge rhythm, continuity and text placement before looking at single frames with video_view. Long films may answer 'still running': then call task_result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "n": {
+     "type": "number"
+    },
+    "max": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    },
+    "frames": {
+     "type": "string",
+     "enum": [
+      "even",
+      "shots"
+     ],
+     "description": "even (default, n frames evenly spaced) or shots (one frame per shot; n is ignored)"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "task_result",
+  "description": "Get the result of a long call that answered 'still running (task tN)': video_view, video_listen and video_sheet keep working in the background after 20 s. Returns the result when ready (including the image), or 'still running': call again. wait = seconds to wait in this call (default 20, max 25). Tasks are kept for the session only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "wait": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_sources",
+  "description": "Provenance check of a video edit: lists each media file the film uses (video and sound tracks) with its declared origin and what is still missing. The export is REFUSED while any used media has no provenance, or a third-party one lacks source, author or license/legal basis. Colors and texts need nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "media_source",
+  "description": "Declare where a media file of the workspace comes from (the 'provenance sheet'): origin own (shot by the user), generated (source = the tool or model), licensed (license required), or third_party (a clip of someone else, e.g. a public speech: source url or reference, author and license or legal basis such as 'citation' or 'written permission' are required). Only declare what is true: every line shows who declared it, and the human reviews them. Fields not passed keep their value on an update. Vaultimate does not judge the law; it keeps the declaration and refuses the export when it is incomplete.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "media path as listed by video_list"
+    },
+    "origin": {
+     "type": "string",
+     "enum": [
+      "own",
+      "generated",
+      "licensed",
+      "third_party"
+     ]
+    },
+    "source": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "path",
+    "origin"
+   ]
+  }
+ },
+ {
+  "name": "reference_add",
+  "description": "Add a reference (a video or image file of the Studio folder, or a web link) to the Studio library, or complete an existing one (same id, path or url). The human also drops them in Studio > References. Use 'observation' to write what you see in it (structure, rhythm, transitions, typography, colors, sound), so another AI reads the same thing. Vaultimate downloads nothing from links. Study only: never reuse their images, sounds, texts or brands.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "existing reference to complete"
+    },
+    "path": {
+     "type": "string",
+     "description": "video or image file of the Studio folder (see video_list)"
+    },
+    "url": {
+     "type": "string",
+     "description": "web link (http or https)"
+    },
+    "title": {
+     "type": "string",
+     "description": "short name"
+    },
+    "note": {
+     "type": "string",
+     "description": "what the human said about it"
+    },
+    "observation": {
+     "type": "string",
+     "description": "what you see in it"
+    }
+   }
+  }
+ },
+ {
+  "name": "reference_list",
+  "description": "List the references and the styles of the Studio library with notes, observations and measures. With 'style', read that style: its recipe, what its videos have in common, and its references. Call it before making a video when the human names a style.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "style": {
+     "type": "string",
+     "description": "name of a style"
+    }
+   }
+  }
+ },
+ {
+  "name": "reference_look",
+  "description": "SEE a reference: a sheet of 12 frames spread over a video, or the image itself. Describe it afterwards with reference_add (id, observation).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "reference id (see reference_list)"
+    },
+    "path": {
+     "type": "string",
+     "description": "or the path of a video or image file of the Studio folder"
+    }
+   }
+  }
+ },
+ {
+  "name": "reference_style",
+  "description": "Create or update a named STYLE built from several references (for example 'pub Apple', 'edit', 'motion à voix'): a written recipe, not a trained model. Look at each reference first, then write the recipe: structure with timings, rhythm, transitions, typography, colors, camera moves, sound, what to avoid. Fields not given keep their value. 'remove' takes a reference id out of the library (the file stays).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "style name"
+    },
+    "recipe": {
+     "type": "string",
+     "description": "the recipe, plain text"
+    },
+    "refs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "reference ids, paths or urls"
+    },
+    "remove": {
+     "type": "string",
+     "description": "id of a reference to remove from the library"
+    }
+   }
+  }
+ },
+ {
+  "name": "reference_analyse",
+  "description": "Analyse a REFERENCE video (a public video the user or you put in the workspace folder; Vaultimate downloads nothing from links) with ffmpeg, locally, and keep only MEASURES in references.json: duration, format, number of shots and their lengths, cuts per 10 s, time of the first cut (the hook), first sound, loudness, silences, plus the LOOK (dominant colors, brightness, contrast, saturation, warm/cool), the MOTION (calm to agitated, strongest moments) and the RHYTHM of the sound (tempo in BPM), and a rough suggested grade to start from. cut_threshold (0.1 to 0.6, default 0.3) tunes the cut detection: lower finds more cuts (fades, fast camera), higher fewer; re-run on the same path to replace the sheet. The video itself is not kept; on-screen text is not read. Without path, lists the references already analysed. Takes a while on long videos: if it answers 'still running', call task_result. Compare a film with a reference using video_compare.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "path of a video file of the workspace folder (see video_list); omit to list analysed references"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    },
+    "cut_threshold": {
+     "type": "number",
+     "description": "cut detection threshold 0.1 to 0.6 (default 0.3)"
+    }
+   }
+  }
+ },
+ {
+  "name": "video_compare",
+  "description": "Compare a video edit with an analysed reference (reference_analyse), line by line: duration, shots, average/shortest/longest shot, cuts per 10 s, first cut, with both values and the gap. Numbers only, no verdict: the human and you decide what to follow. Also shows the reference's look, motion and tempo (and compares tempo with the film's beat, lists the grades used on your shots). Sound is compared by running video_listen on the film.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "video id"
+    },
+    "ref": {
+     "type": "string",
+     "description": "path of an analysed reference"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id",
+    "ref"
+   ]
+  }
+ },
+ {
+  "name": "video_variant",
+  "description": "VARIANTS of a film: test several versions of the same video (another hook, another rhythm, another format). action 'create' (label required, optional format: vertical, paysage, carre or portrait) makes a COPY attached to the original film, with the same block ids so differences stay readable; change it afterwards with video_edit on the returned id. 'list' gives one line of measures per film of the family (shots, cuts per 10 s, first cut, texts, reading speed) and the block-by-block differences with the origin. 'compare' adds ONE image with the frame at t seconds (default 1) of every film side by side. At most 6 variants per film. You propose, the human chooses which variant to keep; keep the others as they are.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "the origin film or any of its variants"
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "create",
+      "compare"
+     ]
+    },
+    "label": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string"
+    },
+    "t": {
+     "type": "number"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_version",
+  "description": "Versions of a video (snapshots, never overwritten). action: 'list' (default); 'save' {label?, note?} keeps the film as it is now (nothing is added if identical to the last version); 'compare' {n, with?} shows what changed between version n and the current film (or version `with`); 'restore' {n} puts the film back as version n (the state before is kept as a version, the user can undo). A version is saved automatically before each of your video_edit calls on an existing film. Name the milestones you want to find again.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "save",
+      "compare",
+      "restore"
+     ]
+    },
+    "n": {
+     "type": "number"
+    },
+    "with": {
+     "description": "version number or 'current'"
+    },
+    "label": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "video_captions",
+  "description": "SUBTITLES for a film. You transcribe (Vaultimate does not): give words [{\"w\":\"bonjour\",\"t\":0.4,\"end\":0.8},…] (seconds in the film; end optional), or text + from + to to spread the words evenly. The Studio builds the caption blocks (tag 'sub', 'sub-2'…; track texte). mode 'phrase' (default) groups per words (1–6, default 3), cutting at strong punctuation and pauses over 0.6 s; mode 'mot' shows ONE word at a time in capitals (TikTok punch); mode 'karaoke' shows the whole caption (per ≤5 words) with the word being spoken HIGHLIGHTED (one block per word; hl = highlight color, default yellow). Text blocks can also use [[word]] by hand to highlight a word. style: soustitre (default), titre, accroche, bandeau, bouton; optional y (0 top–1 bottom), color, bg, size. If captions already exist, pass replace=true to redo them. At most 800 words per call and 120 text blocks per film. A version is saved before the change and the user can undo. Check with video_sheet / video_view (reading speed with video_measures). Optional el: a text/glass/animation element of the library applied to every caption block (each stays a normal editable block).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "words": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "w": {
+        "type": "string"
+       },
+       "t": {
+        "type": "number"
+       },
+       "end": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "w",
+       "t"
+      ]
+     }
+    },
+    "text": {
+     "type": "string"
+    },
+    "from": {
+     "type": "number"
+    },
+    "to": {
+     "type": "number"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "phrase",
+      "mot",
+      "karaoke"
+     ]
+    },
+    "per": {
+     "type": "number"
+    },
+    "style": {
+     "type": "string"
+    },
+    "y": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string"
+    },
+    "bg": {
+     "type": "string"
+    },
+    "size": {
+     "type": "number"
+    },
+    "replace": {
+     "type": "boolean"
+    },
+    "hl": {
+     "type": "string"
+    },
+    "past": {
+     "type": "string",
+     "description": "Karaoke only: colour of the words already spoken (hex). Without it they keep the text colour."
+    },
+    "el": {
+     "type": "string",
+     "description": "Element name or id (see element_list)."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ {
+  "name": "audio_tempo",
+  "description": "FEEL THE BEAT of a music (or of a video's soundtrack) in the Studio folder: measures the tempo (BPM), how clear the pulse is, and the beat times, computed locally (first 4 minutes). Returns the beats converted to FILM time and a CUT GRID: one cut every `every` beats (1, 2, 4 or 8; default 2). at = where the music starts in the film (default 0), from = where in the file it is played from (default 0), to = last film second to list. Use it to give each shot a duration that is a multiple of the beat so cuts and texts land ON the beat; then check with video_view / video_sheet and video_listen. Weak pulse (speech, ambience) is reported as such: do not force a grid then. Long files can answer 'still running': then call task_result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "audio or video file of the folder"
+    },
+    "at": {
+     "type": "number"
+    },
+    "from": {
+     "type": "number"
+    },
+    "to": {
+     "type": "number"
+    },
+    "every": {
+     "type": "number",
+     "enum": [
+      1,
+      2,
+      4,
+      8
+     ]
+    }
+   },
+   "required": [
+    "path"
+   ]
+  }
+ },
+ {
+  "name": "sfx_make",
+  "description": "MAKE a sound effect locally (synthesized by the Studio from mathematical waveforms, so no third-party sample: its provenance is recorded automatically as 'generated'). kind: whoosh (airy sweep, transitions), impact (low hit, hard cut or reveal), riser (growing tension), pop (short bubble, a text popping in), clic (tiny tick), ding (bright bell, success). dur 0.05 to 8 seconds (each kind has a default); name (letters, digits, dashes) defaults to the kind; an existing file is never overwritten (-2, -3…). The file lands in sons/. Place it with video_edit {op:'add', track:'son', src, start, dur, volume}; combine with audio_tempo to put hits on the beat. These are simple synthetic sounds, not recorded ones: for richer sounds, fetch licensed files (e.g. via a provider search), drop them in the folder and declare them with media_source.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "whoosh",
+      "impact",
+      "riser",
+      "pop",
+      "clic",
+      "ding"
+     ]
+    },
+    "dur": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind"
+   ]
+  }
+ },
+ {
+  "name": "reference_text",
+  "description": "READ the text shown on screen in a reference video (OCR, runs locally with Tesseract if the user installed it; nothing is sent anywhere, and the text read is returned to you but never stored). By default reads the hook (first 0.3 s) and the middle of each shot of an analysed reference (run reference_analyse first for good instants), 8 evenly spaced frames otherwise. at: up to 12 instants in seconds; lang: Tesseract codes like 'eng', 'fra' or 'eng+fra' (default eng; extra languages must be installed). Without Tesseract the answer explains how to install it. Use it to learn the hook wording, caption style and call to action of a reference, then write your own text; stylised or moving text is often missed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "at": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "lang": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  }
+ },
+ {
+  "name": "audio_inspect",
+  "description": "LISTEN to a sound or video file of the folder (a reference, a music, a voice recording), not to the film mix (that is video_listen). Returns where it sounds like speech, like steady sound (music or ambience) and where it is silent (slices of 2 s, with shares), plus an image of the spectrogram (also saved in rendus/). from/to (seconds, max 240 s at once) narrow the span. excerpt:true also saves that span as a WAV 16 kHz mono file in rendus/ for your own transcription tools (Vaultimate transcribes nothing). The speech/music split is an estimate from the sound level's rhythm, not certain: a rhythmic voice can pass for music. Needs ffmpeg.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "from": {
+     "type": "number"
+    },
+    "to": {
+     "type": "number"
+    },
+    "excerpt": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  }
+ },
+ {
+  "name": "video_deliver",
+  "description": "CHECK a video edit against a network's expectations: tiktok, reels (Instagram Reels), shorts (YouTube Shorts) or youtube (long video). Compares the real format (aspect ratio, resolution), duration, texts that sit in the part of the frame covered by the network's interface (caption, buttons) and the first shot's length with usual values for that network (approximate and changing: re-check with the network), and gives the text limits (caption/description, title, hashtags) and where to upload. Numbers and points to fix, no verdict. Publishing itself: publish_prepare with the same network (TikTok is sent from Vaultimate by the human; the others are prepared as a ready-to-upload package that the human uploads).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "video id (video_list)"
+    },
+    "network": {
+     "type": "string",
+     "enum": [
+      "tiktok",
+      "reels",
+      "shorts",
+      "youtube"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "network"
+   ]
+  }
+ }
+]

@@ -1,0 +1,8 @@
+[
+ {
+  "name": "studio_check",
+  "description": "Checks the structure of the Studio folder and reports it, changing nothing: where the single Studio folder is, missing standard folders, an old nested Studio/Studio, other film stores pointing at the same disk area, items outside the structure, non-normalized file names, duplicates. Only the human moves or renames files.",
+  "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+  "annotations": { "title": "Check the Studio folder", "readOnlyHint": true }
+ }
+]

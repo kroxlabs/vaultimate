@@ -1,0 +1,22 @@
+[
+ {
+  "name": "consignes_read",
+  "description": "Reads the Studio's standing instructions (consignes.md): what the human asked once for every video and poster (tone, banned effects, brand, music level, logo…). They are also prepended to video_list, video_read, poster_list and poster_read. Always apply them.",
+  "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+  "annotations": { "title": "Read the Studio instructions", "readOnlyHint": true }
+ },
+ {
+  "name": "consignes_set",
+  "description": "Writes the Studio's standing instructions when the HUMAN asks in the chat for something to apply to every creation (\"from now on…\", \"always…\", \"never…\"). Write short plain-language lines (\"- Pas de musique trop forte\"). mode \"append\" (default) adds lines; \"replace\" rewrites everything (read them first and keep what still holds). Never add instructions the human did not ask for. The human sees them in Contenus and can edit the file.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": { "type": "string", "description": "Lines to write, in the human's language." },
+    "mode": { "type": "string", "enum": ["append", "replace"] }
+   },
+   "required": ["text"],
+   "additionalProperties": false
+  },
+  "annotations": { "title": "Write the Studio instructions", "readOnlyHint": false }
+ }
+]

@@ -1,0 +1,140 @@
+[
+ {
+  "name": "review_submit",
+  "description": "At the end of a work session, declare what you changed so the user reviews it on one screen: files_changed (one-line why each), tests_run (with result and the files they cover), assumptions, not_done. Files without a passing covering test are shown as NOT VERIFIED. Only the user accepts or refuses items; read verdicts with review_read.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The task, in a few words."
+    },
+    "task": {
+     "type": "string"
+    },
+    "files_changed": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "\"path - why\""
+       },
+       {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "path"
+        ]
+       }
+      ]
+     }
+    },
+    "tests_run": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "\"command: result\""
+       },
+       {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "result": {
+          "type": "string",
+          "description": "pass | fail | skip"
+         },
+         "covers": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Files or folders this test checks."
+         },
+         "output": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "result"
+        ]
+       }
+      ]
+     }
+    },
+    "assumptions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "not_done": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "review submit",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "review_read",
+  "description": "Read the user's verdicts (refused / accepted / pending) and comments on a review, plus what is not verified. Fix refused items first. Default: the newest review.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "review read",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "review_list",
+  "description": "List work reviews (newest first) with counts of refused, accepted, pending and unverified items.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "review list",
+   "readOnlyHint": true
+  }
+ }
+]

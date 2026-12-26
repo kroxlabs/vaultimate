@@ -1,0 +1,4 @@
+/** L'adresse publique du code, à un seul endroit pour l'écran Aide. Celle des mises à jour est dans `src-tauri/tauri.conf.json` (test : les deux désignent le même dépôt). */
+export const SOURCE_URL = 'https://github.com/kroxlabs/vaultimate';
+/** Bas de l'écran Aide : qui, quelle licence, où est le code. L'AGPL demande que chacun puisse le trouver. */
+export const aboutHtml = (version: string): string => `<p class="cap" style="text-transform:none">Vaultimate ${version}. Copyright 2026 Krox Labs. Logiciel libre, fourni sans garantie, sous licence AGPL-3.0\u00a0: tu peux l’utiliser, le modifier et le partager aux mêmes conditions. Les textes complets sont dans le dossier «\u00a0licences\u00a0» de l’application.<br>Code source\u00a0: <a href="${SOURCE_URL}" target="_blank" rel="noopener">${SOURCE_URL.replace('https://', '')}</a></p>`;

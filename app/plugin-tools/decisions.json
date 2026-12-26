@@ -1,0 +1,145 @@
+[
+ {
+  "name": "decision_log",
+  "description": "Log a decision you took or propose (what, why, area, options rejected). It stays 'proposed' until the human confirms it. Use replaces to supersede an active decision. Returns possible conflicts.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The decision in one sentence."
+    },
+    "why": {
+     "type": "string",
+     "description": "Why."
+    },
+    "area": {
+     "type": "string",
+     "description": "Area, e.g. Payment, Database, Design."
+    },
+    "replaces": {
+     "type": "string",
+     "description": "Id of the active decision this one replaces (optional)."
+    },
+    "alternatives": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Options considered and rejected."
+    },
+    "importance": {
+     "type": "string",
+     "enum": [
+      "low",
+      "normal",
+      "high"
+     ]
+    },
+    "source": {
+     "type": "string",
+     "description": "Path of a note that documents it (optional)."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Log decision",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "decision_list",
+  "description": "Decisions logged in this workspace (newest first), optionally filtered by area and status (proposed, active, replaced, abandoned).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "area": {
+     "type": "string",
+     "description": "Area filter."
+    },
+    "status": {
+     "type": "string",
+     "description": "proposed | active | replaced | abandoned"
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "List decisions",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "decision_read",
+  "description": "One decision: what, why, who, when, status, options rejected, replacement chain and possible conflicts.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Decision id, e.g. d3."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Read decision",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "decision_check",
+  "description": "Before deciding or doing something, check whether it contradicts an active or proposed decision. Word-based check: rejected options reused, negation, opposite words, same subject with another choice. Read the decisions it cites.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What you plan to decide or do."
+    },
+    "area": {
+     "type": "string",
+     "description": "Area (optional, narrows same-subject checks)."
+    },
+    "alternatives": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Options you are rejecting (optional)."
+    },
+    "space": {
+     "type": "string",
+     "description": "Name of the workspace (see list_spaces). Default: the current one."
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Check decision conflicts",
+   "readOnlyHint": true
+  }
+ }
+]

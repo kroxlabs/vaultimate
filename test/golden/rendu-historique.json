@@ -1,0 +1,154 @@
+{
+ "name": "classique",
+ "folder": "classique",
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "crf": 21,
+ "clips": [
+  {
+   "src": "a.mp4",
+   "color": null,
+   "start": 1,
+   "end": 7,
+   "speed": 1.5,
+   "volume": 1,
+   "audio": true,
+   "image": false,
+   "motion": [
+    {
+     "t": 0,
+     "zoom": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "t": 1,
+     "zoom": 1.22,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    }
+   ],
+   "transition": "",
+   "transition_dur": 0,
+   "cover": true,
+   "grade": {
+    "name": "perso",
+    "brightness": 0.1,
+    "contrast": 1.2,
+    "saturation": 1,
+    "gamma": 1,
+    "warmth": 0,
+    "vignette": 0,
+    "grain": 0,
+    "sharpen": 0
+   },
+   "fx": [
+    "pulse"
+   ]
+  },
+  {
+   "src": "b.png",
+   "color": null,
+   "start": 0,
+   "end": 3,
+   "speed": 1,
+   "volume": 0,
+   "audio": false,
+   "image": true,
+   "motion": [
+    {
+     "t": 0,
+     "zoom": 1,
+     "x": 0,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "t": 0.5,
+     "zoom": 1.4,
+     "x": 0.5,
+     "y": 0,
+     "rot": 0
+    },
+    {
+     "t": 1,
+     "zoom": 1.2,
+     "x": 0,
+     "y": 0,
+     "rot": 3
+    }
+   ],
+   "transition": "circleopen",
+   "transition_dur": 0.6,
+   "cover": false
+  },
+  {
+   "src": "",
+   "color": "#336699",
+   "start": 0,
+   "end": 2,
+   "speed": 1,
+   "volume": 0,
+   "audio": false,
+   "image": true,
+   "motion": [],
+   "transition": "fade",
+   "transition_dur": 0.5,
+   "cover": false
+  }
+ ],
+ "overlays": [
+  {
+   "png": "png:titre:Un titre",
+   "x": 10,
+   "y": 20,
+   "start": 0.5,
+   "end": 3.5,
+   "fade_in": 0.4,
+   "fade_out": 0.4,
+   "dx": 0,
+   "dy": 60
+  },
+  {
+   "png": "png:pop:Boum",
+   "x": 10,
+   "y": 20,
+   "start": 4,
+   "end": 6,
+   "fade_in": 0.1,
+   "fade_out": 0,
+   "dx": 0,
+   "dy": 0,
+   "pop": true
+  },
+  {
+   "png": "png:sub:Un [[mot]] clé",
+   "x": 10,
+   "y": 20,
+   "start": 6,
+   "end": 8.5,
+   "fade_in": 0,
+   "fade_out": 0,
+   "dx": 0,
+   "dy": 0
+  }
+ ],
+ "audio": [
+  {
+   "src": "m.mp3",
+   "at": 0,
+   "from": 0,
+   "dur": 6,
+   "volume": 0.6
+  }
+ ],
+ "duck": true,
+ "beat": {
+  "bpm": 120,
+  "first": 0,
+  "every": 1
+ }
+}

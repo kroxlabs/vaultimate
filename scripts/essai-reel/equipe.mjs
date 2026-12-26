@@ -1,0 +1,21 @@
+import { js, shot, end, press, click, call, sleep, say, S } from './pilote.mjs'; import { readFileSync } from 'node:fs'; import { execSync } from 'node:child_process';
+const until = async (f, ms, what) => { for (const e = Date.now() + ms; Date.now() < e; await sleep(300)) { const v = await f(); if (v) return v; } throw new Error('trop long : ' + what); };
+const text = (sel) => js('return document.querySelector(arguments[0])?.innerText ?? ""', sel);
+try {
+  await sleep(2000); await js('localStorage.setItem("vh-apps-on","[\\"ide\\"]");localStorage.setItem("vh-vaults",JSON.stringify([arguments[0]]))', S + '/projet');
+  for (const n of ['claude-code', 'codex']) await js('window.__TAURI__.core.invoke("ai_save",{name:arguments[0],kind:"account",provider:arguments[0],url:"",model:"",key:null})', n);
+  await js('window.__TAURI__.core.invoke("code_test_set",{root:arguments[0],line:"node test.mjs"})', S + '/projet'); await sleep(600);
+  await js('location.reload()'); await sleep(2500); await js('window.__e=[];window.addEventListener("unhandledrejection",(e)=>window.__e.push(String(e.reason)));window.addEventListener("error",(e)=>window.__e.push(e.message));[...document.querySelectorAll("button,a")].find((x)=>/Passer le guide/.test(x.innerText))?.click()');
+  await press({ vault: S + '/projet' }); await sleep(1500); await press({ tab: 'travaux' }); await sleep(800);
+  await js('document.querySelector("#team-goal").value="Le total du panier est faux quand on prend deux fois un article. Corrige et documente."; document.querySelector("[data-team-form] select").value="claude-code"; document.querySelector("[data-team-form] button").click()');
+  await until(() => js('return !!document.querySelector("[data-team^=approve]")'), 15000, 'plan'); say('plan proposé'); await shot('s1'); await click('[data-team^="approve"]');
+  await sleep(1300); await shot('s2'); say('en cours :', (await text('.team-l')).replace(/\n/g, ' '));
+  await press({ tab: 'code' }); await sleep(600); await js('document.querySelector("[data-ide=tab][data-arg=agents]")?.click()'); await sleep(2600); await shot('s3');
+  await press({ tab: 'travaux' }); await until(() => js('return !!document.querySelector(".team-done")'), 25000, 'bilan'); await sleep(500); await shot('s4'); say('bilan :', (await text('.team-done')).replace(/\n/g, ' '));
+  await click('[data-team-review=codex]'); await sleep(900); await until(() => js('return !!document.querySelector(".d-add")'), 5000, 'diff'); await click('.ide-line.d-add'); 
+  await js('const t=document.querySelector("#ide-fix-t"); t.value+="ajoute un commentaire qui dit ce que fait la fonction"; t.dispatchEvent(new Event("input",{bubbles:true}))'); await shot('s5'); await click('[data-ide-fix] button');
+  await until(() => { try { return /Commentaire/.test(execSync('git log -3 --format=%B agent/codex; git show agent/codex:src/panier.mjs', { cwd: S + '/projet' }).toString()) || /quantités comprises/.test(execSync('git show agent/codex:src/panier.mjs', { cwd: S + '/projet' }).toString()); } catch { return false; } }, 12000, 'correction'); await sleep(1500);
+  for (const a of ['codex', 'claude-code']) { await js('document.querySelector("[data-ide=unreview]")?.click(); document.querySelector("[data-ide=reload]")?.click()'); await sleep(1200); await js('document.querySelector("[data-ide=tab][data-arg=agents]")?.click()'); await sleep(500); await click(`[data-ide=review][data-arg=${a}]`); await sleep(1000); say(a, 'verdict :', (await text('.ide-verdict')).replace(/\n/g, ' ')); await js('document.querySelector("[data-ide=merge],[data-ide=sure]").click()'); await sleep(500); await js('document.querySelector("[data-ide=merge]")?.click()'); await sleep(1800); say((await text('.ide-verdict + .ide-note'))); }
+  await shot('s6'); say('main :\n' + execSync('git log --oneline --graph -12 && node test.mjs && cat src/panier.mjs LISEZMOI.md && git status --short', { cwd: S + '/projet' }));
+} catch (e) { say('ÉCHEC', e.message); process.exitCode = 1; await shot('err').catch(() => {}); }
+say('erreurs page', JSON.stringify(await js('return window.__e').catch(() => '?'))); try { say('\n' + readFileSync(S + '/home/agents.log', 'utf8').split('\n').map((l) => l.slice(0, 170)).join('\n')); } catch {} await end(); process.exit(process.exitCode ?? 0);

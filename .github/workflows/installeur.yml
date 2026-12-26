@@ -1,0 +1,176 @@
+name: Installeur Windows
+
+# Compile l'installeur complet depuis ce dépôt seulement : ffmpeg, Tesseract, whisper.cpp, la commande « vaultimate », puis l'application.
+# Sans réglage SignPath, l'installeur sort non signé. La signature s'active avec trois variables du dépôt et un secret :
+#   variables : SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG
+#   dans SignPath : deux configurations d'artefact, « application » et « installeur » (fichiers zip contenant un .exe)
+#   secret    : SIGNPATH_API_TOKEN
+# Chaque demande de signature attend un accord donné à la main dans SignPath. Rien n'est publié par ce workflow.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: installeur-${{ github.ref }}
+
+jobs:
+  programmes:
+    name: ffmpeg, Tesseract, whisper
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            base-devel git curl tar diffutils make nasm
+            mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-zlib mingw-w64-x86_64-dav1d mingw-w64-x86_64-pkgconf
+      - name: ffmpeg et ffprobe
+        shell: msys2 {0}
+        env:
+          FFMPEG_SHA256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+        run: |
+          scripts/build-ffmpeg-lgpl.sh windows sortie/ffmpeg
+          scripts/check-ffmpeg-lgpl.sh sortie/ffmpeg/ffmpeg.exe windows
+      - name: Tesseract
+        shell: msys2 {0}
+        run: scripts/build-tesseract-windows.sh sortie
+      - name: whisper.cpp et son modèle
+        shell: msys2 {0}
+        run: scripts/bundle-whisper-windows.sh sortie
+      - name: Lire une vraie image, sans MSYS2
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap 700, 200
+          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::White)
+          $g.DrawString("SOLDES 50 POURCENT", (New-Object System.Drawing.Font("Arial", 40)), [System.Drawing.Brushes]::Black, 20, 60)
+          $bmp.Save("$PWD\essai.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $env:TESSDATA_PREFIX = "$PWD\sortie\tesseract\tessdata"
+          $txt = & "$PWD\sortie\tesseract\tesseract.exe" essai.png stdout -l fra --psm 11
+          Write-Host $txt
+          if ("$txt" -notmatch "SOLDES") { throw "Tesseract n'a pas lu le texte" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programmes
+          path: sortie
+          if-no-files-found: error
+          retention-days: 7
+
+  installeur:
+    name: Application et installeur
+    needs: programmes
+    runs-on: windows-latest
+    env:
+      SIGNER: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
+      CONF: --config src-tauri/tauri.installateur.conf.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0 # Sa licence est dans licenses/NODE-LICENSE.txt : changer les deux ensemble.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: programmes
+          path: sortie
+      - name: Étiquette et version identiques
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./app/package.json').version")"
+      - run: npm ci --no-audit --no-fund
+      - run: npm --prefix app ci --no-audit --no-fund
+      - name: Tests
+        run: npm test
+      - name: Ranger les programmes et fabriquer la commande « vaultimate »
+        shell: bash
+        run: |
+          scripts/ranger-binaires.sh sortie
+          node scripts/build-cli-exe.mjs
+      - name: Licences des crates Rust à jour
+        run: node scripts/crates-licences.mjs --check
+      - name: Compiler l'application
+        working-directory: app
+        shell: bash
+        run: npx tauri build --no-bundle $CONF
+
+      # 1re signature : l'application, avant qu'elle soit rangée dans l'installeur.
+      - name: Application à signer
+        if: env.SIGNER == 'true'
+        id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: application-non-signee
+          path: app/src-tauri/target/release/vaultimate-harness.exe
+          retention-days: 7
+      - name: Signer l'application
+        if: env.SIGNER == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: application
+          github-artifact-id: ${{ steps.app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: signe/application
+      - name: Reprendre l'application signée
+        if: env.SIGNER == 'true'
+        shell: bash
+        run: cp signe/application/vaultimate-harness.exe app/src-tauri/target/release/
+
+      # --no-binary-patching : l'application n'est plus modifiée après sa signature.
+      - name: Fabriquer l'installeur
+        working-directory: app
+        shell: bash
+        run: npx tauri bundle --bundles nsis --no-binary-patching $CONF
+      - name: Contrôler son contenu
+        run: node scripts/verifier-installeur.mjs
+
+      - name: Installeur
+        id: setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: installeur-non-signe
+          path: app/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+      # 2e signature : l'installeur.
+      - name: Signer l'installeur
+        if: env.SIGNER == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installeur
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: signe/installeur
+      - name: Vérifier la signature
+        if: env.SIGNER == 'true'
+        shell: pwsh
+        run: |
+          foreach ($f in @(Get-ChildItem signe -Recurse -Filter *.exe)) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name) : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "Signature refusée : $($f.Name)" }
+          }
+      - name: Installeur signé
+        if: env.SIGNER == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installeur-signe
+          path: signe/installeur/*.exe
+          if-no-files-found: error

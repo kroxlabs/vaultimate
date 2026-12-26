@@ -1,0 +1,72 @@
+[
+ {
+  "name": "video_platform_check",
+  "description": "Checks a film against a vertical platform (tiktok, shorts or reels), read-only: export format (1080x1920, 30 fps), maximum length, and on-screen texts that sit in the zones the app interface covers (top and bottom bands, sides). Safe-zone and length values are the usual creator rules of thumb, not official figures: confirm them on the platform help page before an important publication. To export, the human picks the matching preset (TikTok, Shorts, Reels) in the Studio.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Film id from video_list."
+    },
+    "platform": {
+     "type": "string",
+     "enum": [
+      "tiktok",
+      "shorts",
+      "reels"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "platform"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Check a film for a platform",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "video_cover",
+  "description": "Makes a cover image (thumbnail) from a frame of a video or a photo in the Studio plus a big title, sized for the platform (1080x1920), and saves it as PNG in exports/couvertures. The title is drawn in the app inside the safe zones. Returns the file path. Needs the desktop app open.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Studio path of the video or photo."
+    },
+    "at": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Instant of the frame in seconds, default 0."
+    },
+    "title": {
+     "type": "string",
+     "description": "Title, short: it is cut after 4 lines."
+    },
+    "platform": {
+     "type": "string",
+     "enum": [
+      "tiktok",
+      "shorts",
+      "reels"
+     ],
+     "description": "Default tiktok."
+    }
+   },
+   "required": [
+    "path",
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Make a cover image",
+   "readOnlyHint": false
+  }
+ }
+]

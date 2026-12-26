@@ -1,0 +1,288 @@
+[
+ {
+  "name": "photo_animate",
+  "description": "Animates REAL photos of the Studio folder into shots with a camera move toward what matters, one shot per photo, added at the end of the film id (create the film first with video_edit). For each photo: src (an image from video_list), focus {x,y} (0..1 of the picture, 0,0 = top left: what the camera goes toward; look at the photo first with video_view or reference_look), optional to {x,y} for 'travel', preset (focus-in | focus-out | travel | handheld | reveal | punch; default: varied automatically, never twice the same), zoom (1.1..3), dur (seconds, 0.8..12), tag. Common: dur (default 3; if the film has a beat set with video_edit film beat, lengths snap to whole beats), transition (name, or null for hard cuts; default alternates soft ones), tag_prefix. It crops and moves the photo only: nothing is generated. To animate the CONTENT of a photo (blink, water, a face talking) use a generated video (render_job, task image-anime), which needs consent for real people and the human's accepted cost. Every photo needs its provenance (media_source) before export. Applied through video_edit: a version is saved first and the user can undo.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "photos": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "src": {
+        "type": "string"
+       },
+       "focus": {
+        "type": "object",
+        "properties": {
+         "x": {
+          "type": "number"
+         },
+         "y": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "x",
+         "y"
+        ]
+       },
+       "to": {
+        "type": "object",
+        "properties": {
+         "x": {
+          "type": "number"
+         },
+         "y": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "x",
+         "y"
+        ]
+       },
+       "preset": {
+        "type": "string",
+        "enum": [
+         "focus-in",
+         "focus-out",
+         "travel",
+         "handheld",
+         "reveal",
+         "punch"
+        ]
+       },
+       "zoom": {
+        "type": "number"
+       },
+       "dur": {
+        "type": "number"
+       },
+       "tag": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "src"
+      ]
+     }
+    },
+    "dur": {
+     "type": "number"
+    },
+    "transition": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "tag_prefix": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "photos"
+   ]
+  },
+  "annotations": {
+   "title": "photo_animate",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "photo_parallax",
+  "description": "Builds a PARALLAX (2.5D) from real images: layers stacked on the film that drift at different speeds, the nearest the fastest. layers: [{src, depth 0..1}] from the background (depth 0, a full photo) to the foreground (depth 1); the nearer ones must be cut-outs with a transparent background (PNG): get them from the human, or from a cut-out API (render_job, task decoupe: a real person needs consent). Optional per layer x, y (centre, 0..1), scale (width as a share of the film), tag. Common: id (film), start (default 0), dur (default 4 s), strength (drift as a share of the frame, default 0.06), direction {x,y} (default to the left), tag_prefix. The layers are blocks of the TEXT track (img, x, y, scale, opacity, drift), editable with video_edit update. Applied through video_edit: versioned, undoable. Each image needs its provenance (media_source) before export.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "layers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "src": {
+        "type": "string"
+       },
+       "depth": {
+        "type": "number"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "scale": {
+        "type": "number"
+       },
+       "tag": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "src",
+       "depth"
+      ]
+     }
+    },
+    "start": {
+     "type": "number"
+    },
+    "dur": {
+     "type": "number"
+    },
+    "strength": {
+     "type": "number"
+    },
+    "direction": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      }
+     }
+    },
+    "tag_prefix": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "layers"
+   ]
+  },
+  "annotations": {
+   "title": "photo_parallax",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "photo_cutout",
+  "description": "Cuts a subject out of an image by SCRIPT (ffmpeg, no model, no cost): the result is a PNG with a transparent background written in the Studio folder, ready for photo_parallax. Three modes. segment: ANY background, learned from the picture edges (colour separation, no model, no cost); give box {x,y,w,h} (shares of the picture) around the subject to help; fails when the subject is the colour of its background. key (default): removes a PLAIN background colour (green screen, wall, studio sky); color is #rrggbb or auto (read from the four corners, refused if they differ). plate: compares the image with a photo of the same frame WITHOUT the subject (plate: path). src: an image of the Studio folder. Optional out (.png path, default <src>-detoure.png), similarity 0.02..0.6 (default 0.18; raise if background remains, lower if the subject is eaten), blend, feather (edge softness in px, default 0.8). Returns the share of the picture kept and warns when it looks failed. The provenance of src is copied to the new file. If segment fails, a model is needed: render_job with task decoupe (a real person needs consent).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "src": {
+     "type": "string"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "key",
+      "plate"
+     ]
+    },
+    "color": {
+     "type": "string"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "box": {
+     "type": "object",
+     "properties": {
+      "x": {"type": "number"},
+      "y": {"type": "number"},
+      "w": {"type": "number"},
+      "h": {"type": "number"}
+     }
+    },
+    "out": {
+     "type": "string"
+    },
+    "similarity": {
+     "type": "number"
+    },
+    "blend": {
+     "type": "number"
+    },
+    "feather": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "src"
+   ]
+  },
+  "annotations": {
+   "title": "photo_cutout",
+   "readOnlyHint": false
+  }
+ },
+ {
+  "name": "model_check",
+  "description": "Checks a 3D model of the Studio folder (glb, gltf, obj, stl or fbx) BEFORE it goes in a film with a model block: triangles, materials, textures (count, weight, largest side), size, animations, and above all what the 3D scene cannot read (Draco / Meshopt / Basis compression, an obj without its .mtl, a model without normals). Read only: no cost, nothing is written. Run it on any model you did not make yourself, and fix or replace the model if the report shows a cross.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  },
+  "annotations": {
+   "title": "model_check",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "model_import",
+  "description": "Brings a 3D model that was made OUTSIDE the Studio (an AI 3D generator, a site, another program) into the Studio folder, in one call, so a film can use it. `from` is the full path of the file on this computer (glb, gltf, obj, stl or fbx); nothing is downloaded. The file is checked on its CONTENT (a photo renamed .glb is refused), copied to modeles/<name>/ with the files it names (.mtl, .bin, textures; the reply lists any that are missing), never over an existing model, then checked like model_check and declared in the provenance sheet (origin 'generated' by default; `source` = the tool or model that made it is required; for licensed or third_party also give license and author). The reply ends with READY and the next steps: video_edit {op:'shots', model} to build the shots, render_job report if a paid render made it, message_post or job_create to hand it to another agent. Run it right after a generator finishes; it costs nothing and calls no provider.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string",
+     "description": "Full path of the model file on this computer."
+    },
+    "name": {
+     "type": "string",
+     "description": "Name of the model folder in the Studio (letters, digits, - and _). Default: the file name."
+    },
+    "source": {
+     "type": "string",
+     "description": "The tool or model that made it, for example 'Astra / text-to-3D'."
+    },
+    "origin": {
+     "type": "string",
+     "enum": [
+      "generated",
+      "own",
+      "licensed",
+      "third_party"
+     ],
+     "description": "Default generated."
+    },
+    "author": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "source"
+   ]
+  },
+  "annotations": {
+   "title": "model_import",
+   "readOnlyHint": false
+  }
+ }
+]

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+sortie/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/binaries/
+.env
+.env.*
+*.pem
+*.key
+*.sig
