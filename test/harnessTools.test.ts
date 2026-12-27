@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bars, isNumeric, parseCsv, parseJsonTable, stats } from '../app/src/visu';
 import { readFileSync } from 'node:fs';
-import { allElements, elementsBlank, elementTool, ELEMENT_TOOLS, exportElement, filterElements, findElement, groupElements, parseElement, parseElements, saveElement, serializeElements, setLibrary, SHIPPED, removeElement } from '../app/src/elements';
+import { allElements, elementsBlank, elementTool, ELEMENT_TOOLS, exportElement, filterElements, findElement, groupElements, parseElement, parseElements, saveElement, serializeElements, LEGACY, setLibrary, SHIPPED, removeElement } from '../app/src/elements';
 import { elementWarnings, renderSpec, videoTool, videoText, ofTrack, block, fromModel, type Video } from '../app/src/video';
 import { kindOf } from '../app/src/rights';
 import { bannedOp, setBans } from '../app/src/bans';
@@ -38,12 +38,13 @@ test('Templates : variables, rendu, droits des agents, outils', () => {
 
 const GOOD = { name: 'Titre calme', type: 'texte', category: 'Titres', tags: ['Titre', 'calme'], spec: { font: { family: 'Inter', weight: 600 }, size: 0.06, color: '#F4F4F2', enter: { kind: 'flou-mot', blur: 8, rise: 12, dur: 0.6, stagger: 0.08, curve: '.22,1,.36,1' } } };
 
-test('Éléments : format validé, 3 éléments livrés, aucun effet interdit par défaut', () => {
-  assert.deepEqual(SHIPPED.map((e) => e.name), ['Phrase mot à mot', 'Étiquette verre', 'Grand titre', 'Titre en fondu', 'Chiffre clé', 'Légende en bas', 'Mention discrète', 'Bouton d’action', 'Fenêtre autour d’une capture', 'Fondu flou', 'Passage lent', 'Passage vif']);
+test('Éléments : format validé, bibliothèque livrée, aucun effet interdit par défaut', () => {
   assert.ok(SHIPPED.every((e) => e.use), 'chacun dit quand l’utiliser');
-  const ph = SHIPPED[0].spec as { font: { family: string; weight: number }; enter: { blur: number; rise: number; dur: number; curve: number[] } };
+  // L'ancienne bibliothèque n'est plus proposée, mais les films qui s'en servent gardent leur rendu exact.
+  assert.equal(LEGACY.length, 12); assert.ok(LEGACY.every((e) => !SHIPPED.some((n) => n.id === e.id) && findElement(e.id) === e));
+  const ph = LEGACY[0].spec as { font: { family: string; weight: number }; enter: { blur: number; rise: number; dur: number; curve: number[] } };
   assert.equal(ph.font.family, 'Inter'); assert.equal(ph.font.weight, 600); assert.equal(ph.enter.blur, 8); assert.equal(ph.enter.rise, 12); assert.equal(ph.enter.dur, 0.6); assert.deepEqual(ph.enter.curve, [0.22, 1, 0.36, 1]);
-  assert.equal(SHIPPED[9].type, 'transition'); assert.equal((SHIPPED[9].spec as { dur: number }).dur, 0.35);
+  assert.equal(LEGACY[9].type, 'transition'); assert.equal((LEGACY[9].spec as { dur: number }).dur, 0.35);
   assert.ok(SHIPPED.every((e) => e.origin === 'livre' && e.v === 1));
   const meta = { by: 'Vous', origin: 'humain' as const, now: 1 };
   const ok = parseElement(GOOD, meta); assert.equal(typeof ok, 'object'); assert.deepEqual((ok as { tags: string[] }).tags, ['titre', 'calme']);
@@ -104,12 +105,12 @@ test('Éléments : liste triée par type et catégorie, filtres type / étiquett
   saveElement(st, GOOD, 'Vous', 1); saveElement(st, { name: 'Bruit doux', type: 'son', category: 'Ambiances', tags: ['calme'], spec: { src: 'sons/doux.wav' } }, 'agent-x', 2);
   const all = allElements(st);
   const g = groupElements(all); assert.deepEqual(g.map((x) => x.type), ['texte', 'transition', 'verre', 'son']);
-  assert.deepEqual(g[0].cats.map((c) => c.category), ['Données', 'Étiquettes', 'Sous-titres', 'Titres']);
+  assert.deepEqual(g[0].cats.map((c) => c.category), ['Données', 'Mise en valeur', 'Sous-titres', 'Titres']);
   assert.deepEqual(filterElements(all, { type: 'son' }).map((e) => e.name), ['Bruit doux']);
-  assert.deepEqual(filterElements(all, { tag: 'calme' }).map((e) => e.name).sort(), ['Bruit doux', 'Titre calme', 'Titre en fondu']);
+  assert.deepEqual(filterElements(all, { tag: 'calme' }).map((e) => e.name).sort(), ['Bruit doux', 'Titre calme']);
   assert.deepEqual(filterElements(all, { origin: 'livre' }).length, SHIPPED.length);
   assert.deepEqual(filterElements(all, { origin: 'agent' }).map((e) => e.name), ['Bruit doux']);
-  assert.deepEqual(filterElements(all, { q: 'ETIQUETTE' }).map((e) => e.name).sort(), ['Bouton d’action', 'Mention discrète', 'Étiquette verre']);
+  assert.deepEqual(filterElements(all, { q: 'ETIQUETTE' }).map((e) => e.name).sort(), ['Bouton de fin', 'Étiquette de verre']);
   const t = elementTool(st, 'element_list', { type: 'texte' }, 'a', 3).text;
   assert.match(t, /^TEXTE \(\d+\)\n {2}Données:/); assert.doesNotMatch(t, /TRANSITION/); assert.match(t, /\[agent agent-x\]|\[humain\]/);
   assert.match(elementTool(st, 'element_list', { tag: 'inconnu' }, 'a', 3).text, /No element/);

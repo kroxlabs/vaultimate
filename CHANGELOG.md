@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.1.1
+
+- Export vidéo sous Windows : plus de gros carrés dans les scènes chargées, et la luminosité des sources en niveaux complets est respectée.
+- Studio : l'accueil devient la bibliothèque des vidéos, avec dossiers, états, recherche et actions sur plusieurs vidéos.
+- Studio : dépose une vidéo, puis dis à ton IA ce que tu veux en faire. Chaque coupe garde sa raison et se remet seule.
+- Studio : un écran de montage plus simple, et 17 éléments animés réglables.
+- Schémas : une case s'ouvre sur sa propre carte, et le dessin garde les cases à leur place.
+- Code : une carte du projet tirée du code, étage par étage, avec le fichier et la ligne de chaque lien.
+
 ## 0.1.0
 
 Première version au code ouvert, sous licence AGPL-3.0.

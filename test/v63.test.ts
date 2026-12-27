@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HUMAN, parseTasks, projectBlank, projectTool, serializeTasks } from '../app/src/project';
 import { ganttHtml, progressHtml, shift, status } from '../app/src/timeline';
-import { describe, overviewHtml, readable, structureFlow } from '../app/src/ideOverview';
+import { describe, overviewHtml, readable } from '../app/src/ideOverview';
 import { blankPolicy, check, parsePolicy, rulesText, serializePolicy, setSheet, touch } from '../app/src/rights';
 
 const NOW = Date.parse('2026-12-13T12:00:00Z');
@@ -29,13 +29,13 @@ test('frise : dates, dépendance, glisser, et les mêmes chiffres pour l’IA et
   assert.match(progressHtml(ps, NOW), /50 %[\s\S]*&lt;b&gt;point/);
 });
 
-test('vue d’ensemble : des mots simples, les phrases de l’IA, un schéma de la structure', () => {
+test('vue d’ensemble : des mots simples, les phrases de l’IA, la carte à portée de clic', () => {
   const all: Record<string, string> = {};
   assert.equal(describe(all, [{ label: '/produits/[id]', sentence: 'La fiche d’un produit.' }, { label: 'x' }]), 1);
   assert.equal(readable('get_user_list'), 'Get user list');
   const o = { name: 'Boutique', items: [{ group: 'pages' as const, label: '/produits/[id]', method: '', path: 'a', line: 1, detail: '' }], commits: [], changed: 2, tasks: [], descriptions: all, open: 'pages', error: '' };
   assert.match(overviewHtml(o), /Écrans et pages[\s\S]*La fiche d’un produit/);
-  assert.deepEqual(structureFlow(o).edges, ['projet -> pages', 'pages -> pages0']);
+  assert.match(overviewHtml(o), /data-ide-schema>Voir la carte/);
 });
 
 test('fiche d’une IA : ses règles, et les outils retirés sont refusés', () => {

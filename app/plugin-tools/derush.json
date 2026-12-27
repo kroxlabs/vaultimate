@@ -1,13 +1,36 @@
 [
  {
   "name": "video_derush",
-  "description": "DERUSH a clip of a film: removes dead air, retakes and filler words, each cut with its reason. Silences (and, for a screen capture, frozen picture + silence) are measured here with ffmpeg; retakes and fillers need a transcript that YOU provide (transcribe the excerpt of audio_inspect with excerpt:true) as \"segments\" [{start,end,text}] and optionally \"words\" [{start,end,text}], in seconds of the SOURCE file. Without apply:true nothing changes: you get the plan (what would go, why, how much time). Show it to the human, then call again with apply:true: the film is versioned, the cuts go through video_edit, and the human can undo. Pauses shorter than max_pause are kept (breathing), a margin of speech is always kept, the last take of a repeated sentence is kept. Run video_check/video_view afterwards to verify no word is cut and no jump is awkward.",
+  "description": "DERUSH: removes ONLY what the human asked for, each cut with its reason. cut lists it: silences, retakes, fillers (retakes and fillers are transcribed here, locally; or give segments / words yourself, in seconds of the SOURCE). Without apply:true nothing changes: you get the plan. If the human already asked for the cut, apply it; otherwise show the plan first. The film is versioned, every cut can be undone or put back one by one (restore). Pauses under max_pause and a margin of speech are kept, and the last take of a repeated sentence. Check with video_view.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "id": {
      "type": "string",
-     "description": "video id (video_list)"
+     "description": "video id, or \"last\" = the last video the human dropped"
+    },
+    "cut": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "silences",
+       "retakes",
+       "fillers"
+      ]
+     },
+     "description": "what to remove, and nothing else"
+    },
+    "restore": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "description": "numbers of recorded cuts to put back; [] lists them"
+    },
+    "language": {
+     "type": "string",
+     "description": "spoken language, default fr"
     },
     "tag": {
      "type": "string",
@@ -83,14 +106,11 @@
     },
     "pick": {
      "type": "string",
-     "enum": ["last", "best"],
+     "enum": [
+      "last",
+      "best"
+     ],
      "description": "Which take to keep when the same sentence is said several times: last (default) or best (the most complete, fewest hesitations and gaps according to the transcript)."
-    },
-    "retakes": {
-     "type": "boolean"
-    },
-    "fillers": {
-     "type": "boolean"
     },
     "apply": {
      "type": "boolean",

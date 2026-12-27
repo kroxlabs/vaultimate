@@ -4,7 +4,8 @@ import { daList, type Da } from './da';
 import { bars, isNumeric, stats, VISU_EXT, type VisuState } from './visu';
 import { renderTemplate, varsOf, type TemplateState } from './templates';
 import type { Entry } from './dev';
-import { allElements, allTags, filterElements, groupElements, ORIGINS, originLabel, TYPES, typeLabel, type Element, type ElementState, type Enter, type TexteSpec, type TransSpec, type VerreSpec } from './elements';
+import { tuneLabel } from './elementStage';
+import { allElements, filterElements, ORIGINS, TYPES, type Element, type ElementState, type Enter, type TexteSpec, type TransSpec, type VerreSpec } from './elements';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
 const f = (n: number): string => (Math.abs(n) >= 1000 ? n.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : n.toLocaleString('fr-FR', { maximumFractionDigits: 2 }));
@@ -65,34 +66,27 @@ export function montageView(m: MontageState, entries: Entry[] | null, notice: st
 }
 
 /* ---------- éléments du Studio : bibliothèque triée ---------- */
-/** Liste groupée par type puis catégorie (se redessine seule à la frappe de la recherche). */
+const EL_LABEL: Record<string, string> = { texte: 'Textes', animation: 'Animations de texte', transition: 'Passages', verre: 'Étiquettes et cadres', son: 'Sons' };
+/** Les cartes, groupées par type : chaque aperçu est le vrai rendu, joué au survol (se redessine seule à la frappe de la recherche). */
 export function elementsListView(s: ElementState): string {
   const shown = filterElements(allElements(s), { type: s.type, tag: s.tag, origin: s.origin, q: s.q });
-  if (!shown.length) return '<div class="cap">Aucun élément ne correspond. Retire un filtre.</div>';
-  return groupElements(shown).map((g) => `<div class="cap" style="margin-top:10px">${esc(g.label)} · ${g.count}</div>${g.cats.map((c) => `<div class="cap" style="text-transform:none;opacity:.7;margin:4px 0 2px">${esc(c.category)}</div>${c.items.map((e) => `<div class="row"><button class="chip" data-el-sel="${esc(e.id)}" aria-pressed="${s.sel === e.id}">${esc(e.name)}</button><span class="cap" style="text-transform:none">${e.origin === 'agent' ? '<i class="gdot"></i>créé par ' + esc(e.by) : e.origin === 'importe' ? 'importé' : e.origin === 'livre' ? 'livré' : ''}</span>${e.origin === 'livre' ? '' : `<button class="mv" data-el-del="${esc(e.id)}" aria-label="Supprimer" title="Supprimer (réservé à toi)">×</button>`}</div>`).join('')}`).join('')}`).join('');
+  if (!shown.length) return '<p class="el-none">Aucun élément ne correspond. Demande-le à ton IA : elle peut le créer.</p>';
+  const by = (e: Element): string => (e.origin === 'agent' ? `Créé par ${e.by}` : e.origin === 'importe' ? 'Importé' : e.origin === 'humain' ? 'À toi' : '');
+  // Les tiens d'abord, puis la bibliothèque dans son ordre : le plus utile en premier.
+  const order = [...shown.filter((e) => e.origin !== 'livre'), ...shown.filter((e) => e.origin === 'livre')];
+  return TYPES.filter(([id]) => shown.some((e) => e.type === id)).map(([id, l]) => `<h3 class="el-h">${esc(EL_LABEL[id] ?? l)}</h3><div class="el-grid">${order.filter((e) => e.type === id).map((e) => `<button class="el-card" data-el-sel="${esc(e.id)}" aria-pressed="${s.sel === e.id}">${e.type === 'son' ? '<span class="el-son">Son</span>' : `<canvas data-el-canvas="${esc(e.id)}" aria-hidden="true"></canvas>`}<b>${esc(e.name)}</b>${by(e) ? `<small>${esc(by(e))}</small>` : ''}</button>`).join('')}</div>`).join('');
 }
-const curveCss = (c: number[]): string => `cubic-bezier(${c.join(',')})`;
-/** Aperçu de l'élément : le flou et le mot à mot se voient ici (CSS) ; l'export, lui, n'en rend pas encore tout. */
-function elementPreview(e: Element): string {
-  const fam = (n: string): string => ({ Inter: 'VA Sans', 'DM Mono': 'VA Mono', 'Bricolage Grotesque': 'VA Display' } as Record<string, string>)[n] ?? n;
-  const anim = (en: Enter | undefined, txt: string, style: string): string => {
-    if (!en) return `<span style="${style}">${esc(txt)}</span>`;
-    const words = en.kind === 'flou-mot' ? txt.split(' ') : [txt];
-    return words.map((w, i) => `<span class="el-w" style="${style};--b:${en.blur}px;--r:${en.rise}px;animation:el-in ${en.dur}s ${curveCss(en.curve)} ${(i * en.stagger).toFixed(2)}s both">${esc(w)}</span>`).join(' ');
-  };
-  if (e.type === 'texte' || e.type === 'animation') {
-    const t = e.type === 'texte' ? (e.spec as TexteSpec) : null, en = t ? t.enter : (e.spec as Enter), st = t ? `font-family:'${fam(t.font.family)}';font-weight:${t.font.weight};color:${t.color};letter-spacing:${t.letterSpacing}em;line-height:${t.lineHeight};font-size:28px` : 'font-size:28px;color:#F4F4F2';
-    return `<div class="el-pv" style="background:#0B0B0F">${anim(en, 'Une phrase qui arrive mot à mot', st)}</div>`;
-  }
-  if (e.type === 'verre') {
-    const g = e.spec as VerreSpec;
-    return `<div class="el-pv" style="background:linear-gradient(135deg,#2a2a33,#0B0B0F 60%,#3b3b46)"><span style="font-family:'${fam(g.label.font.family)}';font-weight:${g.label.font.weight};color:${g.label.color};font-size:18px;padding:12px 20px;border-radius:${g.radius}px;background:${g.fill};backdrop-filter:blur(${g.blur}px);-webkit-backdrop-filter:blur(${g.blur}px);border:${g.border.width}px solid ${g.border.color};box-shadow:0 ${g.shadow.y}px ${g.shadow.blur}px ${g.shadow.color}">Étiquette</span></div>`;
-  }
-  if (e.type === 'transition') {
-    const t = e.spec as TransSpec, c = curveCss(t.curve);
-    return `<div class="el-pv" style="background:#0B0B0F;position:relative;height:90px"><span class="el-tr" style="--b:${t.radius}px;animation:el-out ${t.dur}s ${c} .3s both;background:#F4F4F2"></span><span class="el-tr" style="--b:${t.radius}px;animation:el-in2 ${t.dur}s ${c} .3s both;background:#3a3a44"></span></div>`;
-  }
-  return '<div class="cap">Son : aperçu non disponible ici.</div>';
+/** Les réglages d'un élément, en clair. Seuls ceux qui ont un effet sont montrés. */
+function tuneForm(e: Element): string {
+  const slide = (k: string, label: string, v: number, lo: number, hi: number, step: number): string => `<label>${label}<output data-for="${k}">${tuneLabel(k, v)}</output><input type="range" data-tune="${k}" min="${lo}" max="${hi}" step="${step}" value="${v}"></label>`;
+  const tint = (k: string, label: string, v: string): string => `<label class="el-tint">${label}<input type="color" data-tune="${k}" value="${esc(v.slice(0, 7).toLowerCase())}"></label>`;
+  const pace = (en: Enter | undefined): string => (en ? slide('speed', 'Durée de l’arrivée', en.dur, 0.1, 2, 0.05) + (['rideau', 'flou-mot', 'lignes'].includes(en.kind) ? slide('stagger', en.kind === 'lignes' ? 'Écart entre les lignes' : 'Écart entre les mots', en.stagger, 0, 0.6, 0.01) : '') : '');
+  let body = '';
+  if (e.type === 'texte') { const t = e.spec as TexteSpec; body = slide('size', 'Taille', t.size, 0.02, 0.25, 0.002) + pace(t.enter) + tint('color', 'Couleur du texte', t.color) + (t.mark ? tint('markColor', t.mark.kind === 'bloc' ? 'Couleur du bloc' : 'Couleur du trait', t.mark.color) : ''); }
+  else if (e.type === 'verre') { const g = e.spec as VerreSpec; body = e.category === 'Cadres' ? '' : slide('size', 'Taille', g.label.size, 0.02, 0.15, 0.002) + pace(g.enter) + tint('color', 'Couleur du texte', g.label.color); }
+  else if (e.type === 'transition') body = slide('speed', 'Durée du passage', (e.spec as TransSpec).dur, 0.1, 2, 0.05);
+  if (!body) return '';
+  return `<div class="el-tune" data-el-tune-form>${body}<label>Nom<input class="inp" data-tune="name" maxlength="80" value="${esc(e.origin === 'livre' ? `${e.name}, ma version` : e.name)}"></label><button class="btn fill" data-el-tune>${e.origin === 'livre' ? 'Enregistrer ma version' : 'Enregistrer'}</button></div>`;
 }
 /** Directions artistiques : lecture seule pour l'humain (il les dicte dans le chat). */
 export function daPanel(list: Da[]): string {
@@ -110,20 +104,14 @@ export function daPanel(list: Da[]): string {
 
 export function elementsView(s: ElementState, notice: string): string {
   const all = allElements(s), cur = all.find((t) => t.id === s.sel) ?? null;
-  const chips = (cur0: string, attr: string, items: readonly (readonly [string, string])[]): string => `<button class="chip" data-${attr}="" aria-pressed="${cur0 === ''}">Tous</button>${items.map(([id, l]) => `<button class="chip" data-${attr}="${esc(id)}" aria-pressed="${cur0 === id}">${esc(l)}</button>`).join('')}`;
-  const tags = allTags(all).map((t) => [t, t] as const);
-  const detail = cur
-    ? `<div class="panel"><div class="cap">${esc(typeLabel(cur.type))} · ${esc(cur.category)} · ${esc(originLabel(cur.origin))}${cur.origin === 'agent' ? ' · créé par ' + esc(cur.by) : ''}${cur.license ? ' · licence ' + esc(cur.license) : ''}</div>
-      <div class="h1" style="font-size:22px">${esc(cur.name)}</div>${elementPreview(cur)}
-      <div class="btns"><button class="btn" data-el-replay="1">Rejouer l’aperçu</button></div>
-      <div class="cap" style="text-transform:none">${cur.tags.length ? `Étiquettes : ${cur.tags.map(esc).join(', ')}. ` : ''}Demande à ton IA de l’utiliser dans un film : il y devient des morceaux normaux que tu modifies, déplaces ou supprimes.</div></div>`
-    : '<div class="panel"><div class="cap" style="text-transform:none">Choisis un élément dans la liste pour voir son rendu.</div></div>';
-  return `<div class="cmd">${head('Studio · bibliothèque', 'Éléments')}${notice ? `<div class="err"><i class="adot"></i>${esc(notice)}</div>` : ''}
-    ${daPanel(daList())}
-    <div class="panel" style="gap:8px"><div class="cap">Type</div><div class="chips" style="padding:0">${chips(s.type, 'el-type', TYPES)}</div>
-      <div class="cap">Origine</div><div class="chips" style="padding:0">${chips(s.origin, 'el-origin', ORIGINS)}</div>
-      ${tags.length ? `<div class="cap">Étiquette</div><div class="chips" style="padding:0">${chips(s.tag, 'el-tag', tags)}</div>` : ''}
-      <input data-el-q class="inp" placeholder="Rechercher" aria-label="Rechercher un élément" value="${esc(s.q)}"></div>
-    <div class="cgrid"><div class="panel"><div class="cap">Bibliothèque · ${all.length}</div><div id="el-list">${elementsListView(s)}</div></div>${detail}</div>
-    <div class="cap" style="text-transform:none;letter-spacing:.03em">Pour un nouvel élément, décris-le à ton IA dans le chat : il apparaît ici, marqué « créé par » elle, sans remplacer les tiens. Toi seul supprimes.</div></div>`;
+  const types = TYPES.filter(([id]) => all.some((e) => e.type === id)), mine = all.some((e) => e.origin !== 'livre');
+  const chip = (attr: string, id: string, label: string, on: boolean): string => `<button class="chip" data-${attr}="${esc(id)}" aria-pressed="${on}">${esc(label)}</button>`;
+  const detail = cur ? `<aside class="el-detail" id="el-detail" data-el-stage>${cur.type === 'son' ? '' : `<div class="el-pv"><canvas data-el-canvas="${esc(cur.id)}" data-el-live aria-label="Aperçu de ${esc(cur.name)}"></canvas></div>`}
+      <div class="el-title"><b>${esc(cur.name)}</b>${cur.type === 'son' ? '' : '<button class="btn" data-el-replay="1">Rejouer</button>'}</div>${cur.use ? `<p>${esc(cur.use)}</p>` : ''}${tuneForm(cur)}
+      ${cur.origin === 'livre' ? '' : `<button class="btn" data-el-del="${esc(cur.id)}">Supprimer cet élément</button>`}</aside>` : '';
+  return `<div class="cmd" id="el-page"><header class="el-top"><div><h2>Éléments</h2><p>Des textes, étiquettes et passages animés, prêts pour tes vidéos. Demande à ton IA de s’en servir, ou d’en créer un.</p></div><input data-el-q class="inp" placeholder="Rechercher" aria-label="Rechercher un élément" value="${esc(s.q)}"></header>
+    ${notice ? `<div class="err"><i class="adot"></i>${esc(notice)}</div>` : ''}
+    <div class="chips" style="padding:0">${chip('el-type', '', 'Tous', !s.type)}${types.map(([id, l]) => chip('el-type', id, EL_LABEL[id] ?? l, s.type === id)).join('')}${mine ? ORIGINS.filter(([id]) => id !== 'livre' && all.some((e) => e.origin === id)).map(([id, l]) => chip('el-origin', s.origin === id ? '' : id, l, s.origin === id)).join('') : ''}</div>
+    <div class="el-body${cur ? ' open' : ''}"><div id="el-list">${elementsListView(s)}</div>${detail}</div>
+    ${daPanel(daList())}</div>`;
 }

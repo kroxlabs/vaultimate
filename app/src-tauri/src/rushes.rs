@@ -210,7 +210,7 @@ pub fn studio_proxy(root: String, rel: String) -> Result<String, String> {
     if target.is_file() { return Ok(target_rel); }
     std::fs::create_dir_all(target.parent().ok_or("dossier refusé")?).map_err(|e| e.to_string())?;
     let encoder = video_encoder(28, PROXY_SIDE, PROXY_SIDE)?;
-    let filter = format!("scale={PROXY_SIDE}:{PROXY_SIDE}:force_original_aspect_ratio=decrease:force_divisible_by=2,fps={PROXY_FPS},format=yuv420p");
+    let filter = format!("scale={PROXY_SIDE}:{PROXY_SIDE}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,fps={PROXY_FPS},format=yuv420p");
     let partial = target.with_extension("partiel.mp4");
     let mut run = cmd("ffmpeg");
     run.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&source).args(["-vf", &filter, "-c:v"]).args(&encoder.args)

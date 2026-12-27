@@ -27,8 +27,15 @@ import { PHOTO_TOOLS, type CutoutDone, type ModelImported, cutoutText, modelImpo
 import { RENDUS_FILE, RENDU_TOOLS, generatedMark, parseRendus, renduTool, serializeRendus } from './rendus';
 import { RESEARCH_FILE, RESEARCH_TOOLS, parseResearch, researchTool, serializeResearch } from './recherche';
 import { ATELIER_FILE, ATELIER_TOOLS, atelierTool, parseAtelier, serializeAtelier } from './atelier';
-import { derushOps, derushText, planDerush, verifyPlan, type Plan, type Seg } from './derush';
+import { derushOps, derushText, isFiller, planDerush, verifyPlan, type Plan, type Seg } from './derush';
 import { mediaFolders, type MediaInfo } from './mediaList';
+import { addFolder, applyChanges, blankLibrary, changeText, filmLines, findFilm, isLast, lastDropped, LIBRARY_FILE, LIBRARY_TOOL, libraryTool as filmLibraryTool, parseLibrary as parseFilmLibrary, restoreLibrary, serializeLibrary as serializeFilmLibrary, snapshotLibrary, type Change, type Library, type Undo } from './filmLibrary';
+import { FilmHome } from './filmHomeCtl';
+import { cutLines, cutsHtml, cutsOf, restoreCut } from './cuts';
+import { draftsFor, filmNameOf, fitFor, formatFor, type DroppedMedia } from './depot';
+import { plainText } from './videoCaptions';
+import { filmWords, sentences, type TranscriptResult, type TranscriptWord } from './transcript';
+import { filmThumb } from './filmThumb';
 import { shortHash, type ToolMeta } from './studioJournal';
 import { findMark, markersText } from './studioMarks';
 import { parseTempo, SFX_HELP, SFX_KINDS, tempoText } from './tempo';
@@ -36,8 +43,10 @@ import { isBanned, refusal, setBans } from './bans';
 import { activeDa, bansOf, daList } from './da';
 import { gestureHtml, gestureText, type Gesture } from './gesture';
 import { liveLine, readFollow, writeFollow, type Live } from './liveStatus';
-import { cssFamily, ease, enterOf, findElement, type SonSpec, type TexteSpec, type VerreSpec } from './elements';
-import { clearSeqs, drawBlock, drawCaptionBand, drawText, drawWordSprites, loadStudioFonts, setPic, setSeq, wordAnimOf } from './videoDraw';
+import { cssFamily, ease, elementDefaults, enterOf, findElement, library as elementLibrary, type SonSpec, type TexteSpec, type VerreSpec } from './elements';
+import { clearSeqs, drawBlock, drawCaptionBand, drawText, drawWordSprites, loadStudioFonts, setPic, setSeq } from './videoDraw';
+import { wordAnimOf } from './textAnim';
+import { mountElements } from './elementStage';
 import { frameCount, isStill, layerRect, seqKey } from './scene3d';
 import { beatFxAt, gradeSvg, grainAlpha, VIGNETTE_FROM, vignetteAlpha } from './videoPreview';
 import { ANIM_FPS } from './textAnim';
@@ -48,7 +57,7 @@ import { addBlock, addMark, elementWarnings, ANIMS, ANIM_S, zoomScale, cleanTag,
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 interface Media { path: string; size: number }
-interface Doc { /** journal des rendus payants (lu à l'ouverture de l'onglet Rendus) */ rendus?: Rendus | null; /** vrai quand le dossier du Studio est lu (films, médias) */ ready?: boolean; root: string; disk: boolean; sources: Source[] | null; refs: RefSheet[] | null; videos: Video[]; versions: Version[]; versionsOf: string; saved: Map<string, string>; timer?: ReturnType<typeof setTimeout>; writing: Promise<void>; sel: string; block: string; t: number; undo: string[]; redo: string[]; loading: Promise<void> | null; media: Media[]; mediaInfo?: MediaInfo; ai: Gesture | null; error: string; templates: Template[]; range: { a: number; b: number } | null; mark: string; picked: string[] | null }
+interface Doc { /** où chaque film est rangé ; `locked` : fichier abîmé, rien ne sera écrit par-dessus */ library: Library; locked?: boolean; /** ce qu'une IA vient de ranger */ filed: { by: string; undo: Undo } | null; /** journal des rendus payants (lu à l'ouverture de l'onglet Rendus) */ rendus?: Rendus | null; /** vrai quand le dossier du Studio est lu (films, médias) */ ready?: boolean; root: string; disk: boolean; sources: Source[] | null; refs: RefSheet[] | null; videos: Video[]; versions: Version[]; versionsOf: string; saved: Map<string, string>; timer?: ReturnType<typeof setTimeout>; writing: Promise<void>; sel: string; block: string; t: number; undo: string[]; redo: string[]; loading: Promise<void> | null; media: Media[]; mediaInfo?: MediaInfo; ai: Gesture | null; error: string; templates: Template[]; range: { a: number; b: number } | null; mark: string; picked: string[] | null }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const svg = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -93,7 +102,12 @@ export class VideoEditor {
   private docs = new Map<string, Doc>();
   private doc: Doc | null = null;
   private tab: 'media' | 'text' | 'anims' | 'models' | 'versions' | 'rendus' = 'models';
+  /** Le tiroir de gauche et les réglages du film : fermés, pour laisser la place à l'aperçu et aux pistes. */
+  private panel = false;
+  private filmPanel = false;
+  private exportMenu = false;
   private openFolders = new Set<string>();
+  private openTab(tab: VideoEditor['tab']): void { this.tab = tab; this.panel = true; }
   /** Outil ciseaux : glisser n'importe où sur les pistes surligne un passage (sinon, seulement sur la règle et le vide). */
   private cutting = false;
   private pick: { from: number; x: number; moved: boolean } | null = null;
@@ -106,6 +120,10 @@ export class VideoEditor {
   /** Blocs que l'IA vient d'ajouter ou changer : ils arrivent un à un au prochain dessin, une seule fois. */
   private arrive = new Map<string, number>();
   private raf = 0;
+  /** Vrai : « Mes vidéos ». Faux : le montage du film choisi. */
+  private home = true;
+  private films: FilmHome;
+  private busy = '';
   private t0 = 0;
   private els = new Map<string, HTMLVideoElement | HTMLAudioElement | HTMLImageElement>();
   private durations = new Map<string, { duration: number; audio: boolean }>();
@@ -124,15 +142,22 @@ export class VideoEditor {
     this.element.addEventListener('pointermove', (e) => this.onMove(e));
     this.element.addEventListener('pointerup', () => this.onUp());
     this.element.addEventListener('pointercancel', () => this.onUp());
-    this.element.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-    this.element.addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); void this.dropFiles(files); });
+    this.element.addEventListener('dragover', (e) => { if (!this.home && e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+    this.element.addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (this.home || !files.length) return; e.preventDefault(); void this.dropFiles(files); });
+    this.films = new FilmHome(this.element, {
+      library: () => this.doc?.library ?? blankLibrary(), videos: () => this.doc?.videos ?? [],
+      view: () => ({ error: this.doc?.error ?? '', templates: this.doc?.templates ?? [], busy: this.busy, filed: this.doc?.filed ? `${this.doc.filed.by} : ${this.doc.filed.undo.text}.` : '' }),
+      thumb: (id) => this.thumb(id), open: (id) => this.openFilm(id), create: (model) => this.newVideo(model), importFiles: () => void this.importFiles(), drop: (files) => void this.dropFiles(files),
+      change: (list) => this.fileFilms(list), addFolder: (name) => { const d = this.doc; if (d && this.canFile(d)) { addFolder(d.library, name); this.saveLibrary(d); } this.draw(); },
+      filed: (keep) => { const d = this.doc, f = d?.filed; if (!d || !f) return; if (keep) { d.filed = null; this.draw(); } else this.unfile(d, f.undo); },
+    });
     new ResizeObserver(() => { this.paint(); this.placeHead(); this.placeRange(); }).observe(this.element);
   }
 
   /* ---------- chargement et enregistrement ---------- */
   private open(root: string, disk: boolean): Doc {
     let d = this.docs.get(root);
-    if (!d) { d = { root, disk, sources: null, refs: null, videos: [], versions: [], versionsOf: '', saved: new Map(), writing: Promise.resolve(), sel: '', block: '', t: 0, undo: [], redo: [], loading: null, media: [], ai: null, error: '', templates: [], range: null, mark: '', picked: null }; this.docs.set(root, d); }
+    if (!d) { d = { library: blankLibrary(), filed: null, root, disk, sources: null, refs: null, videos: [], versions: [], versionsOf: '', saved: new Map(), writing: Promise.resolve(), sel: '', block: '', t: 0, undo: [], redo: [], loading: null, media: [], ai: null, error: '', templates: [], range: null, mark: '', picked: null }; this.docs.set(root, d); }
     if (!d.loading) {
       const doc = d;
       doc.loading = (async () => {
@@ -143,6 +168,7 @@ export class VideoEditor {
           doc.videos = films.videos; doc.saved = films.saved;
           if (films.skipped.length) toast(false, `Film illisible, laissé tel quel : ${films.skipped.join(', ')}`);
           doc.sel = doc.videos[0]?.id ?? '';
+          await readStore(this.invoke, root, LIBRARY_FILE).then((t) => { doc.library = parseFilmLibrary(t); }, () => { doc.locked = true; toast(false, 'Le rangement de tes vidéos est illisible : tes films sont intacts, mais rien ne sera rangé.'); });
           doc.templates = parseTemplates(await readStore(this.invoke, root, 'video-models.json'));
         } catch (e) { doc.error = `Ouverture du studio impossible : ${String(e)}`; return; }
         // La liste des médias peut échouer sans mettre les montages en danger.
@@ -164,14 +190,14 @@ export class VideoEditor {
     if (changed) { this.stop(); this.els.clear(); }
     const d = this.open(root, disk);
     this.doc = d; this.element.toggleAttribute('data-loading', !!d.disk && !d.ready); slot.append(this.element);
-    if (changed) { this.draw(); void d.loading?.then(() => { if (this.doc === d) { if (d.media.length) this.tab = 'media'; this.draw(); } }); }
+    if (changed) { this.home = true; this.draw(); void d.loading?.then(() => { if (this.doc === d) { if (d.media.length) this.tab = 'media'; this.draw(); } }); }
     else this.paint();
   }
   /** Ouvre le montage nommé `linked`, ou en crée un sous un nom libre. Renvoie son nom. */
   async openOrCreate(root: string, disk: boolean, linked: string, wanted: string, make: (name: string) => Video): Promise<string> {
     const d = this.open(root, disk); await d.loading;
     if (d.error) throw new Error(d.error);
-    let v = linked ? d.videos.find((x) => x.name === linked || x.id === linked) : undefined;
+    let v = linked ? findFilm(d.library, d.videos, linked) : undefined;
     if (!v) {
       let name = wanted.slice(0, 70) || 'Vidéo';
       for (let n = 2; d.videos.some((x) => x.name === name); n++) name = `${wanted.slice(0, 70)} · ${n}`;
@@ -179,7 +205,7 @@ export class VideoEditor {
       v = make(name); d.videos.unshift(v); this.save(d);
       toast(true, 'Montage créé avec les textes du contenu.');
     }
-    d.sel = v.id; d.block = ''; d.range = null; d.mark = ''; d.t = 0; d.ai = null;
+    d.sel = v.id; d.block = ''; d.range = null; d.mark = ''; d.t = 0; d.ai = null; this.home = false;
     if (this.doc === d) this.draw();
     return v.name;
   }
@@ -202,6 +228,8 @@ export class VideoEditor {
   private async runTool(root: string, disk: boolean, tool: string, args: Record<string, unknown>, client: string, brief?: BriefLike): Promise<{ text: string; isError: boolean; images?: { mime: string; data: string }[]; meta?: ToolMeta }> {
     const d = this.open(root, disk); await d.loading;
     if (d.error) return { text: d.error, isError: true };
+    if (tool === LIBRARY_TOOL) return this.filmLibraryRun(d, args, client);
+    if (isLast(args.id)) { const last = lastDropped(d.library, d.videos); if (!last) return { text: 'the human has not dropped any video yet: ask which one, or see video_list', isError: true }; args = { ...args, id: last.id }; }
     if (tool === 'marker_list') return this.markerList(d, args);
     if (tool === 'marker_reply') return this.markerReply(d, args, client);
     if (tool === 'video_view') return this.view(d, args);
@@ -229,6 +257,7 @@ export class VideoEditor {
     if (REF_TOOLS.includes(tool)) return this.libraryTool(d, tool, args, client);
     if (tool === 'video_sources' || tool === 'media_source') return this.sourceTool(d, tool, args, client);
     if (tool === 'video_version') return this.versionTool(d, args, client);
+    if (tool === 'video_captions' && args.words === undefined && args.text === undefined) { const a = await this.captionWords(d, args); if (typeof a === 'string') return { text: a, isError: true }; args = a; }
     // Avant qu'une IA change un film, son état est rangé (version automatique) : on peut toujours revenir.
     let versionBefore: number | undefined;
     if ((tool === 'video_edit' || tool === 'video_captions') && d.disk && this.invoke && typeof args.id === 'string') {
@@ -255,14 +284,16 @@ export class VideoEditor {
     const before = JSON.stringify(d.videos);
     const pre = typeof args.id === 'string' ? d.videos.find((x) => x.id === args.id) : undefined, hashBefore = pre ? shortHash(JSON.stringify(pre)) : undefined;
     if (tool === 'video_edit') args = await this.soundDurations(args);
-    const r = videoTool(d.videos, tool, args, d.media.map((m) => m.path), d.templates, d.mediaInfo);
+    const r = videoTool(d.videos, tool, args, d.media.map((m) => m.path), d.templates, d.mediaInfo, tool === 'video_list' ? filmLines(d.library, d.videos) : undefined);
     const film = r.dirty && r.id ? d.videos.find((x) => x.id === r.id) : pre;
     const meta: ToolMeta | undefined = film ? { film: film.id, filmName: film.name, ...(r.dirty ? { touched: film.blocks.filter((b) => (r.touched ?? []).includes(b.id)).map((b) => b.tag) } : {}), ...(hashBefore ? { hashBefore, hashAfter: shortHash(JSON.stringify(film)) } : {}), ...(versionBefore ? { versionBefore } : {}), ...(r.dirty && !pre ? { created: true } : {}) } : undefined;
     if (r.dirty) {
       d.undo.push(before); d.redo = []; d.sel = r.id!; d.block = ''; d.range = null; d.mark = '';
       const after = d.videos.find((x) => x.id === r.id)!, old = (JSON.parse(before) as Video[]).find((x) => x.id === r.id);
       this.gesture(d, client, gestureText(old, after), r.touched ?? [], after.id);
+      this.films.stale(after.id);
       if (this.follow) {
+        this.home = false;
         const film = d.videos.find((x) => x.id === d.sel), touched = (r.touched ?? []);
         const first = film?.blocks.filter((b) => touched.includes(b.id)).sort((a, b) => a.start - b.start);
         if (first?.length) { d.t = first[0]!.start; this.arrive = new Map(first.slice(0, 30).map((b, i) => [b.id, i])); }
@@ -450,7 +481,7 @@ export class VideoEditor {
     const r = d.rendus; if (!r) return '<p class="vd-hint">Chargement du journal des rendus…</p>';
     const wait = waitingJobs(r), money = (n: number): string => String(Math.round(n * 100) / 100);
     const job = (j: Rendus['jobs'][number]): string => `<div class="vd-job" data-state="${esc(j.state)}"><b>${esc(j.task)} · ${esc(j.model)}</b><small>${esc(j.state)} · ${esc(j.by)} · ${new Date(j.t).toLocaleString()}${j.characters.length ? ` · ${esc(j.characters.join(', '))}` : ''}</small>${j.input ? `<span>${esc(j.input)}</span>` : ''}<span>Coût annoncé : <b>${money(j.estimate)} ${esc(j.currency)}</b>${j.basis ? ` (${esc(j.basis)})` : ''}${j.cost !== null ? ` · réel : <b>${money(j.cost)} ${esc(j.currency)}</b>` : ''}</span>${j.out ? `<small>→ ${esc(j.out)}</small>` : ''}${j.state === 'proposé' ? `<span class="vd-jobact"><button class="btn fill" data-vd="job-approve" data-arg="${esc(j.id)}">J’accepte ce coût (${money(j.estimate)} ${esc(j.currency)})</button><button class="btn" data-vd="job-refuse" data-arg="${esc(j.id)}">Refuser</button></span>` : ''}</div>`;
-    return `<p class="vd-total">Dépensé : <b>${esc(spentText(r))}</b></p>${wait.length ? `<p class="vd-hint">${wait.length} rendu(s) attendent ton accord. Rien n’est payé tant que tu n’as pas accepté.</p>` : ''}${r.jobs.length ? [...wait, ...r.jobs.filter((j) => j.state !== 'proposé').reverse()].map(job).join('') : '<p class="vd-hint">Aucun rendu payant. Quand l’IA veut générer une voix, un visage ou une vidéo, elle propose ici avec son coût.</p>'}`;
+    return `<p class="vd-total">Dépensé : <b>${esc(spentText(r).replace('nothing yet', 'rien pour l’instant'))}</b></p>${wait.length ? `<p class="vd-hint">${wait.length} rendu(s) attendent ton accord. Rien n’est payé tant que tu n’as pas accepté.</p>` : ''}${r.jobs.length ? [...wait, ...r.jobs.filter((j) => j.state !== 'proposé').reverse()].map(job).join('') : '<p class="vd-hint">Aucun rendu payant. Quand l’IA veut générer une voix, un visage ou une vidéo, elle propose ici avec son coût.</p>'}`;
   }
   /** Le bouton de l'humain : même contrôles que l'outil (consentement revérifié), ses mots sont ceux du bouton. */
   private async rendusAnswer(d: Doc, id: string, approve: boolean): Promise<void> {
@@ -531,7 +562,7 @@ export class VideoEditor {
   async filmSnap(root: string, disk: boolean, film: string, pieceId: string, refPath: string): Promise<Snap | string> {
     const d = this.open(root, disk); await d.loading;
     if (d.error) return d.error;
-    const v = d.videos.find((x) => x.id === film || x.name === film);
+    const v = findFilm(d.library, d.videos, film);
     if (!v) return `the film "${film}" of this piece was not found in the Studio (open the piece with "Monter cette vidéo" first)`;
     if (!total(v)) return 'this film is empty: nothing to measure';
     let ref: RefSheet | null = null;
@@ -613,11 +644,44 @@ export class VideoEditor {
     const next = this.libraryTurn.then(run, run); this.libraryTurn = next;
     return next;
   }
+  /** Transcription locale d'une source, faite une seule fois par séance. */
+  private heard = new Map<string, Promise<TranscriptResult>>();
+  private hear(d: Doc, src: string, language: unknown): Promise<TranscriptWord[]> { return this.transcript(d.root, src, language).then((r) => r.words); }
+  transcript(root: string, src: string, language: unknown): Promise<TranscriptResult> {
+    const lang = typeof language === 'string' && language ? language : 'fr', key = `${root}|${src}|${lang}`, had = this.heard.get(key); if (had) return had;
+    const p = this.invoke!('studio_transcribe', { root, rel: src, from: null, to: null, language: lang }) as Promise<TranscriptResult>;
+    this.heard.set(key, p); p.catch(() => this.heard.delete(key)); return p;
+  }
+  /** Le bloc d'un film, pour en faire un élément réutilisable. */
+  async blockOf(root: string, disk: boolean, video: unknown, tag: unknown): Promise<Block | null> {
+    const d = this.open(root, disk); await d.loading; const v = isLast(video) ? lastDropped(d.library, d.videos) : d.videos.find((x) => x.id === video);
+    return v?.blocks.find((b) => b.tag === cleanTag(String(tag ?? ''))) ?? null;
+  }
+  /** « last » ou un film deviennent le média à écouter ; un chemin reste tel quel. */
+  async mediaOf(root: string, disk: boolean, ref: string): Promise<string> {
+    const d = this.open(root, disk); await d.loading; const v = isLast(ref) ? lastDropped(d.library, d.videos) : d.videos.find((x) => x.id === ref); if (!v) return ref;
+    return d.library.films[v.id]?.src ?? v.blocks.find((b) => b.src && kindOf(b.src) !== 'image')?.src ?? ref;
+  }
+  /** Sous-titres sans transcription fournie : le film est écouté ici, dans son montage actuel (les passages coupés ne sont pas sous-titrés). */
+  private async captionWords(d: Doc, args: Record<string, unknown>): Promise<Record<string, unknown> | string> {
+    const v = d.videos.find((x) => x.id === args.id); if (!v || !this.invoke || !d.disk) return args;
+    const voice = v.blocks.filter((b) => b.track === 'son' && b.src && b.volume > 0 && (b.tag === v.ducking?.voice || /^voi[xce]/.test(b.tag))), speak = voice.length ? voice : ofTrack(v, 'video').filter((b) => b.src && kindOf(b.src) === 'video' && b.volume > 0);
+    if (!speak.length) return 'nothing speaks in this film: give words, or text with from and to';
+    const heard = new Map<string, TranscriptWord[]>();
+    for (const src of new Set(speak.map((b) => b.src))) { try { heard.set(src, await this.hear(d, src, args.language)); } catch (e) { return `cannot transcribe ${src}: ${String(e)}. You can still give words yourself.`; } }
+    const words = filmWords(speak, heard); return words.length ? { ...args, words, auto: true } : 'no speech was recognised in this film';
+  }
   /** Dérush : les silences, reprises et hésitations d'un plan, retirés avec leur raison. Sans `apply`, on ne change rien : le plan seul. */
   private async derushTool(d: Doc, args: Record<string, unknown>, client: string): Promise<{ text: string; isError: boolean; meta?: ToolMeta }> {
     const fail = (text: string): { text: string; isError: boolean } => ({ text, isError: true });
     if (!d.disk || !this.invoke) return fail('derush needs a workspace folder on disk');
     const film = d.videos.find((x) => x.id === String(args.id ?? '')); if (!film) return fail('unknown video id (video_list)');
+    if (Array.isArray(args.restore)) {
+      const all = film.cuts ?? [], ids = args.restore.map((n) => all[Number(n) - 1]?.id); if (!ids.length || ids.some((x) => !x)) return { text: `RECORDED CUTS of "${film.name}" (restore: [numbers]):\n${cutLines(film)}`, isError: ids.length > 0 };
+      const before = JSON.stringify(d.videos), n = ids.filter((x) => restoreCut(film, x!)).length; if (!n) return fail('these passages no longer fit in the film: their neighbours were changed');
+      d.undo.push(before); d.redo = []; this.gesture(d, client, `a remis ${n} passage${n > 1 ? 's' : ''}`, [], film.id); this.save(d); if (this.doc === d) this.draw();
+      return { text: `${n} passage(s) put back. The human can undo.`, isError: false };
+    }
     const tag = typeof args.tag === 'string' ? cleanTag(args.tag) : '';
     const blocks = ofTrack(film, 'video').filter((b) => b.src && ['video', 'audio'].includes(kindOf(b.src)) && (!tag || b.tag === tag));
     if (!blocks.length) return fail(tag ? `no video block tagged #${tag} that plays a video file` : 'this film has no video block that plays a video file');
@@ -627,32 +691,44 @@ export class VideoEditor {
     const mode = args.mode === 'screen' ? 'screen' : 'face';
     const srcs = new Set(blocks.map((b) => b.src));
     if ((segs.length || words.length) && srcs.size > 1 && typeof args.src !== 'string') return fail('the transcript belongs to one source: several are used here, give "src" (or "tag")');
-    const opts = { mode, maxPause: num(args.max_pause, 0.2, 5), minKeep: num(args.min_keep, 0.2, 5), retakes: args.retakes !== false, fillers: args.fillers !== false, pick: args.pick === 'best' ? 'best' : 'last' } as const;
+    // Seulement ce qui est demandé : `cut` nomme ce qu'on retire, le reste n'est pas touché.
+    const KINDS = ['silences', 'retakes', 'fillers'], want = Array.isArray(args.cut) ? args.cut.map(String) : null;
+    if (want && (!want.length || want.some((x) => !KINDS.includes(x)))) return fail(`cut must list what to remove, among: ${KINDS.join(', ')}`);
+    const asked = (k: string, old: boolean): boolean => (want ? want.includes(k) : old), listen = !!want && mode === 'face' && (want.includes('retakes') || want.includes('fillers')) && !segs.length && !words.length;
+    const said: Seg[] = [];
+    const opts = { mode, silences: asked('silences', true), maxPause: num(args.max_pause, 0.2, 5), minKeep: num(args.min_keep, 0.2, 5), retakes: asked('retakes', args.retakes !== false), fillers: asked('fillers', args.fillers !== false), pick: args.pick === 'best' ? 'best' : 'last' } as const;
     const clean = Object.fromEntries(Object.entries(opts).filter(([, x]) => x !== undefined));
     const plans = new Map<string, Plan>(); const notes: string[] = [];
     for (const src of srcs) {
       try {
         const sc = (await this.invoke('studio_derush_scan', { root: d.root, rel: src, noiseDb: num(args.noise_db, -60, -20) ?? null, minSilence: null, freeze: mode === 'screen' })) as { duration: number; audio: boolean; silences: { 0: number; 1: number }[]; freezes: { 0: number; 1: number }[] };
         if (!sc.audio) { notes.push(`${src}: no sound, nothing to cut by silence.`); continue; }
+        let own: TranscriptWord[] = [];
+        if (listen) { try { own = await this.hear(d, src, args.language); } catch (e) { return fail(`cannot transcribe ${src}: ${String(e)}. Nothing was cut. Use cut:["silences"], or give segments and words yourself.`); } said.push(...own.map((w) => ({ start: w.t, end: w.end, text: w.w }))); }
         const span = (l: { 0: number; 1: number }[]) => l.map((x) => ({ from: x[0], to: x[1] }));
         const mine = typeof args.src === 'string' ? args.src === src : true;
-        plans.set(src, planDerush(sc.duration, span(sc.silences), span(sc.freezes), mine ? segs : [], mine ? words : [], clean));
-        if (mode === 'face' && !segs.length && !words.length) notes.push(`${src}: silences only. For retakes and fillers, transcribe the excerpt of audio_inspect (excerpt:true) and send "segments" [{start,end,text}] (and "words" for fillers), in seconds of the source.`);
+        plans.set(src, planDerush(sc.duration, span(sc.silences), span(sc.freezes), listen ? sentences(own) : mine ? segs : [], listen ? own.map((w) => ({ start: w.t, end: w.end, text: w.w })) : mine ? words : [], clean));
+        if (mode === 'face' && !want && !segs.length && !words.length) notes.push(`${src}: silences only. For retakes or fillers, pass cut:["silences","retakes","fillers"]: the speech is then transcribed here.`);
+        if (listen && want!.includes('fillers') && !own.some((w) => isFiller(w.w))) notes.push(`${src}: the local transcription heard no filler word (it often drops them): only a careful listen can tell.`);
       } catch (e) { return fail(`cannot measure ${src}: ${String(e)}`); }
     }
     if (!plans.size) return { text: notes.join('\n') || 'nothing to do', isError: false };
     const ops = blocks.flatMap((b) => { const p = plans.get(b.src); return p ? derushOps(b, p) : []; }).sort((x, y) => y.from - x.from);
     const merged: Plan = [...plans.values()].reduce((a, p) => ({ duration: a.duration + p.duration, removed: [...a.removed, ...p.removed], keep: [...a.keep, ...p.keep], saved: a.saved + p.saved }), { duration: 0, removed: [], keep: [], saved: 0 });
     const label = [...plans.keys()].join(', ');
-    const checks = words.length ? verifyPlan(merged, words) : [];
-    if (!words.length) notes.push('Cut points were NOT checked against the speech: send "words" (word timings) and the plan will say if a cut falls inside a word.');
+    const checks = srcs.size === 1 && (words.length || said.length) ? verifyPlan(merged, words.length ? words : said) : [];
+    if (!words.length && !said.length) notes.push('Cut points were NOT checked against the speech: send "words" (word timings) and the plan will say if a cut falls inside a word.');
+    const clips = ofTrack(film, 'video').length + ops.length; if (clips > 200) notes.push(`WARNING: this makes about ${clips} shots and the export takes 200 at most: raise max_pause.`);
+    if (args.apply === true && clips > 200) return fail(`Nothing was cut: about ${clips} shots, and the export takes 200 at most. Raise max_pause (now ${opts.maxPause ?? 0.5} s) or min_keep.`);
     if (args.apply !== true) return { text: `${derushText(label, merged, false, notes, checks)}\nTo apply: call video_derush again with apply:true (same arguments). Every cut then goes through video_edit: the film is versioned first and the human can undo.`, isError: false };
     if (!ops.length) return { text: `${derushText(label, merged, false, notes, checks)}\nNothing to cut.`, isError: false };
+    const cuts = [...plans].flatMap(([src, p]) => cutsOf(blocks, src, p));
     let last: { text: string; isError: boolean; meta?: ToolMeta } = { text: '', isError: false };
     for (let i = 0; i < ops.length; i += 100) {
       last = await this.tool(d.root, d.disk, 'video_edit', { id: film.id, operations: ops.slice(i, i + 100) }, client);
       if (last.isError) return fail(`cut failed after ${i} cut(s): ${last.text}`);
     }
+    film.cuts = [...(film.cuts ?? []), ...cuts]; this.save(d); if (this.doc === d) this.draw();
     return { text: derushText(label, merged, true, notes, checks), isError: false, meta: last.meta };
   }
   /** Recadrage automatique d'un plan large dans le cadre du film : le centre d'intérêt est mesuré (mouvement et détail), le plan est remplacé par des morceaux recadrés. */
@@ -932,6 +1008,7 @@ export class VideoEditor {
     } catch (e) { return { text: `cannot analyse the sound: ${String(e)}`, isError: true }; }
   }
   private save(d = this.doc): void {
+    if (d) this.films.stale(d.sel);
     if (!d?.disk || !this.invoke || d.error) return;
     // Un fichier par film : seuls les films modifiés sont réécrits, après une courte pause, un enregistrement à la fois.
     const inv = this.invoke; clearTimeout(d.timer);
@@ -948,6 +1025,43 @@ export class VideoEditor {
     const d = this.doc; if (!d) return; const s = d[from].pop(); if (s === undefined) return;
     d[from === 'undo' ? 'redo' : 'undo'].push(this.snapshot());
     d.videos = JSON.parse(s) as Video[]; d.ai = null; d.range = null; if (!this.video) d.sel = d.videos[0]?.id ?? ''; this.save(); this.draw();
+  }
+
+  /* ---------- mes vidéos ---------- */
+  private openFilm(id: string): void { const d = this.doc; if (!d) return; this.stop(); this.panel = false; this.filmPanel = false; this.exportMenu = false; Object.assign(d, { sel: id, block: '', mark: '', range: null, t: 0, picked: null }); if (d.ai?.film !== id) d.ai = null; this.home = false; this.draw(); this.element.focus({ preventScroll: true }); }
+  goHome(): void { this.stop(); this.cutting = false; this.home = true; this.draw(); }
+  private canFile(d: Doc): boolean { if (d.locked) toast(false, 'Le rangement est illisible : rien n’est écrit par-dessus.'); return !d.locked; }
+  private saveLibrary(d: Doc): void {
+    if (!d.disk || !this.invoke || d.error || d.locked) return;
+    const inv = this.invoke; d.writing = d.writing.then(() => inv('store_put', { root: d.root, name: LIBRARY_FILE, text: serializeFilmLibrary(d.library) })).then(() => undefined, (e) => toast(false, `Rangement non enregistré : ${String(e)}`));
+  }
+  /** Rangement à la main : appliqué tout de suite, annulable depuis le message. */
+  private fileFilms(list: Change[]): void {
+    const d = this.doc; if (!d || !this.canFile(d)) { this.draw(); return; }
+    const undo = snapshotLibrary(d.library, d.videos, ''), before = list.some((c) => c.name !== undefined) ? JSON.stringify(d.videos) : '', n = applyChanges(d.library, d.videos, list, Date.now());
+    if (n) { if (before) { d.undo.push(before); d.redo = []; this.save(d); } this.saveLibrary(d); toast(true, `${changeText(list, n)}.`, { label: 'Annuler', run: () => this.unfile(d, undo) }); }
+    this.draw();
+  }
+  private unfile(d: Doc, undo: Undo): void { d.library = restoreLibrary(undo, d.videos); d.filed = null; this.save(d); this.saveLibrary(d); if (this.doc === d) this.draw(); toast(true, 'Rangement annulé.'); }
+  private filmLibraryRun(d: Doc, args: Record<string, unknown>, client: string): { text: string; isError: boolean } {
+    if (args.changes !== undefined && d.locked) return { text: 'the filing of the videos is unreadable on disk: nothing is written over it. Tell the human.', isError: true };
+    const before = JSON.stringify(d.videos), r = filmLibraryTool(d.library, d.videos, args, Date.now());
+    if (r.dirty) {
+      if (JSON.stringify(d.videos) !== before) { d.undo.push(before); d.redo = []; this.save(d); }
+      const by = (client.trim().split(/\s+/)[0] || 'L’IA').slice(0, 30), was = d.filed?.undo; d.filed = { by, undo: was ? { ...was, text: `${was.text}, puis ${r.said!.toLowerCase()}`.slice(0, 200) } : r.undo! };
+      this.saveLibrary(d); if (this.doc === d) this.draw();
+      if (this.doc !== d || !this.home || !this.element.isConnected) toast(true, `${by} : ${r.said}.`);
+    }
+    return { text: r.text, isError: r.isError };
+  }
+  /** Une vignette à la fois : ouvrir quarante vidéos d'un coup gèlerait l'écran. */
+  private thumbTurn: Promise<unknown> = Promise.resolve();
+  private thumb(id: string): Promise<HTMLCanvasElement | null> {
+    const d = this.doc, next = this.thumbTurn.then(async () => {
+      const v = d?.videos.find((x) => x.id === id); if (!d || !v || !this.home) { this.films.stale(id); return null; }
+      return filmThumb(v, async (rel) => this.fileUrl(String(await this.invoke!('studio_media_path', { root: d.root, rel }))));
+    });
+    this.thumbTurn = next.catch(() => undefined); return next;
   }
 
   /* ---------- médias ---------- */
@@ -1002,7 +1116,7 @@ export class VideoEditor {
       const label = `Dépôt ${i + 1}/${files.length} : ${file.name}`;
       try {
         for (const { start, end } of chunkRanges(file.size)) {
-          toast(true, `${label} (${Math.round((end / Math.max(1, file.size)) * 100)} %)`);
+          this.say(`${label} (${Math.round((end / Math.max(1, file.size)) * 100)} %)`);
           await this.putBytes('studio_rush_chunk', await file.slice(start, end).arrayBuffer(), { 'x-root': encodeURIComponent(d.root), 'x-name': encodeURIComponent(file.name), 'x-offset': String(start) });
         }
         reports.push((await this.invoke('studio_rush_finish', { root: d.root, name: file.name })) as RushReport);
@@ -1010,17 +1124,37 @@ export class VideoEditor {
     }
     await this.afterImport(d, reports);
   }
+  /** Ce qui avance : une ligne sur « Mes vidéos », un message dans le montage. */
+  private say(text: string): void { this.busy = text; if (this.home && this.element.isConnected) this.films.say(text); else if (text) toast(true, text); }
   private async afterImport(d: Doc, reports: RushReport[]): Promise<void> {
-    if (!reports.length) return;
+    this.busy = ''; if (!reports.length) { this.draw(); return; }
     const summary = summarizeRushes(reports);
-    if (summary.imported) { await this.listMedia(d); this.tab = 'media'; this.draw(); }
+    if (summary.imported && this.home) {
+      await this.listMedia(d).catch(() => undefined);
+      const made = this.draftFilms(d, reports.flatMap((r) => (r.rel && r.assessment ? [{ rel: r.rel, name: r.name, kind: r.assessment.kind, duration: r.assessment.duration, width: r.assessment.width, height: r.assessment.height }] : [])));
+      this.draw(); toast(summary.failed === 0, [made.length === 1 ? `« ${made[0]!.name} » est ajoutée. Dis à ton IA ce que tu veux en faire.` : made.length ? `${made.length} brouillons créés. Dis à ton IA ce que tu veux en faire.` : summary.message, ...summary.details.slice(0, 4)].join('\n'));
+      return;
+    }
+    if (summary.imported) { await this.listMedia(d); this.openTab('media'); this.draw(); }
     toast(summary.failed === 0, [summary.message, ...summary.details.slice(0, 4)].join('\n'));
+  }
+  /** Un dépôt sur « Mes vidéos » : le média est déjà rangé, on crée le brouillon qui le montre. */
+  private draftFilms(d: Doc, media: DroppedMedia[]): Video[] {
+    const groups = draftsFor(media); if (!groups.length) return [];
+    const now = Date.now(), folder = d.locked ? '' : this.films.folder; d.undo.push(JSON.stringify(d.videos)); d.redo = [];
+    const made = groups.map((g, i) => {
+      const lead = g.find((m) => m.kind !== 'audio') ?? g[0]!, v = fromModel('vide', filmNameOf(lead.name), formatFor(lead.width, lead.height));
+      for (const m of g) addBlock(v, { track: m.kind === 'audio' ? 'son' : 'video', tag: m.kind === 'audio' ? 'son' : 'plan', src: m.rel, dur: m.kind === 'image' ? 3 : Math.max(0.1, m.duration || 3), fit: fitFor(m, v) });
+      if (!v.blocks.some((b) => b.track === 'video')) addBlock(v, { track: 'video', tag: 'fond', dur: total(v) });
+      d.videos.unshift(v); d.library.films[v.id] = { dropped: now + i, src: lead.rel, ...(folder ? { folder } : {}) }; return v;
+    });
+    d.sel = made.at(-1)!.id; this.save(d); this.saveLibrary(d); return made;
   }
   private newVideo(model: string): void {
     const d = this.doc!; const m = MODELS.find((x) => x.id === model), mine = d.templates.find((x) => x.id === model);
     this.show(mine ? fromTemplate(mine, `${mine.name} · ${d.videos.length + 1}`) : fromModel(model, `${!m || m.id === 'vide' ? 'Vidéo' : m.label} · ${d.videos.length + 1}`));
   }
-  private show(v: Video): void { const d = this.doc!; this.commit(() => { d.videos.unshift(v); d.sel = v.id; d.block = ''; d.mark = ''; d.range = null; d.t = 0; }); }
+  private show(v: Video): void { const d = this.doc!; this.home = false; const folder = this.films.folder; if (folder && !d.locked) { d.library.films[v.id] = { folder }; this.saveLibrary(d); } this.commit(() => { d.videos.unshift(v); d.sel = v.id; d.block = ''; d.mark = ''; d.range = null; d.t = 0; }); }
   private saveTemplates(): void {
     const d = this.doc; if (!d?.disk || !this.invoke || d.error) return;
     void this.invoke('store_put', { root: d.root, name: 'video-models.json', text: JSON.stringify(d.templates) }).catch((e) => toast(false, `Enregistrement du modèle impossible : ${String(e)}`));
@@ -1055,8 +1189,10 @@ export class VideoEditor {
   /* ---------- écran ---------- */
   draw(): void {
     const d = this.doc; if (!d) return;
+    this.element.classList.toggle('vd-home', this.home);
+    if (this.home) { this.films.draw(); return; }
     const v = this.video, b = this.block;
-    const tabs = ([['media', 'Médias'], ['text', 'Textes'], ['anims', 'Animer'], ['models', 'Modèles'], ['versions', 'Versions'], ['rendus', 'Rendus']] as const).map(([id, l]) => `<button data-vd="tab" data-arg="${id}" aria-pressed="${this.tab === id}">${l}</button>`).join('');
+    const tabs = ([['media', 'Médias'], ['text', 'Textes'], ['anims', 'Animer'], ['models', 'Modèles'], ['versions', 'Versions'], ['rendus', 'Rendus']] as const).map(([id, l]) => `<button data-vd="tab" data-arg="${id}" aria-pressed="${this.panel && this.tab === id}">${l}</button>`).join('');
     const picked = d.picked, images = d.media.filter((m) => kindOf(m.path) === 'image');
     const fromImages = picked ? `<button class="btn fill" data-vd="slides"${picked.length < 2 ? ' disabled' : ''}>Créer la vidéo (${picked.length})</button><button class="btn" data-vd="pick-off">Annuler</button><p class="vd-hint">Clique les images dans l’ordre voulu.</p>`
       : images.length > 1 ? '<button class="btn" data-vd="pick-on">Images → vidéo</button>' : '';
@@ -1064,29 +1200,29 @@ export class VideoEditor {
     const shown = picked ? images : d.media, byPath = new Map(shown.map((m) => [m.path, m])), folders = mediaFolders(shown.map((m) => m.path));
     const tree = folders.map((x, i) => { const open = !!picked || folders.length === 1 || this.openFolders.has(x.id); return `${x.section !== folders[i - 1]?.section ? `<b class="vd-h">${x.section}</b>` : ''}<button class="vd-folder" data-vd="folder" data-arg="${esc(x.id)}" aria-expanded="${open}"><i>${open ? '▾' : '▸'}</i><span>${esc(x.label)}</span><small>${x.paths.length}</small></button>${open ? `<div class="vd-files">${x.paths.map((p) => item(byPath.get(p)!)).join('')}</div>` : ''}`; }).join('');
     const media = `<button class="btn fill" data-vd="import">+ Importer</button>${fromImages}${d.media.length ? tree : '<p class="vd-hint">Tes vidéos, images et sons apparaîtront ici.</p>'}`;
-    if (this.tab === 'versions') void this.refreshVersions(d);
-    if (this.tab === 'rendus') void this.refreshRendus(d);
+    if (this.panel && this.tab === 'versions') void this.refreshVersions(d);
+    if (this.panel && this.tab === 'rendus') void this.refreshRendus(d);
     const versions = !v ? '<p class="vd-hint">Ouvre un film.</p>' : !d.disk ? '<p class="vd-hint">Les versions demandent un dossier sur cet ordinateur.</p>' : `<input data-vd-vname placeholder="Nom de la version (facultatif)" aria-label="Nom de la version" maxlength="80"><button class="btn fill" data-vd="ver-save">Ranger une version</button>${d.versionsOf === v.id ? (d.versions.length ? d.versions.map((x) => `<div class="vd-ver"><b>${x.auto ? '' : '★ '}${esc(x.label || `Version ${x.n}`)}</b><small>v${x.n} · ${esc(x.by)} · ${new Date(x.t).toLocaleString()} · ${Math.round(x.film.blocks.length)} blocs</small><button class="btn" data-vd="ver-restore" data-arg="${x.n}">Restaurer</button></div>`).join('') : '<p class="vd-hint">Aucune version pour ce film. Une version automatique est rangée avant chaque modification par une IA.</p>') : '<p class="vd-hint">Chargement…</p>'}`;
     const clipSel = b?.track === 'video' ? b : null;
     const card = (prop: 'motion' | 'transition', id: string, label: string, on: boolean): string => `<button class="vd-fx" data-vd="fx" data-arg="${prop}|${id}" aria-pressed="${on}"><i class="vd-demo vd-demo-${id || 'cut'}"><s></s><s></s></i><span>${label}</span></button>`;
     const looks = `<p class="vd-hint">${clipSel ? `Pour le plan #${esc(clipSel.tag)}.` : 'Aucun plan choisi : appliqué à tous.'}</p>
       <b class="vd-h">Mouvement</b><div class="vd-fxgrid">${MOTIONS.map((m) => card('motion', m.id, m.label, !!clipSel && motionName(clipSel.motion) === m.id)).join('')}</div>
       <b class="vd-h">Transition</b><div class="vd-fxgrid">${TRANSITIONS.map(([id, l]) => card('transition', id, l, !!clipSel && clipSel.transition === id)).join('')}</div>`;
-    const texts = STYLES.map((s) => `<button class="vd-style" data-vd="add-text" data-arg="${s.id}"><b style="color:${s.color};background:${s.bg || '#262626'}">${s.label}</b></button>`).join('') + '<p class="vd-hint">Le texte est ajouté à l’endroit de la tête de lecture.</p>';
+    const texts = `<b class="vd-h">Éléments animés</b><div class="vd-els">${elementLibrary().filter((e) => (e.type === 'texte' || e.type === 'verre') && e.category !== 'Cadres').map((e) => `<button data-vd="add-el" data-arg="${esc(e.id)}" title="${esc(e.use ?? '')}"><canvas data-el-canvas="${esc(e.id)}"></canvas><span>${esc(e.name)}</span></button>`).join('')}</div><b class="vd-h">Texte simple</b>` + STYLES.map((s) => `<button class="vd-style" data-vd="add-text" data-arg="${s.id}"><b style="color:${s.color};background:${s.bg || '#262626'}">${s.label}</b></button>`).join('') + '<p class="vd-hint">Le texte est ajouté à l’endroit de la tête de lecture.</p>';
     const model = (id: string, label: string, w: number, h: number): string => `<button class="vd-model" data-vd="model" data-arg="${id}"><i style="width:${Math.round(34 * Math.min(1, w / h))}px;height:${Math.round(34 * Math.min(1, h / w))}px"></i><span>${esc(label)}</span></button>`;
     const models = MODELS.map((m) => { const f = VFORMATS.find((x) => x.id === m.format)!; return model(m.id, m.label, f.w, f.h); }).join('');
     const mine = d.templates.map((t) => `<span class="vd-mine">${model(t.id, t.name, t.w, t.h)}<button data-vd="drop-model" data-arg="${t.id}" aria-label="Retirer le modèle ${esc(t.name)}" title="Retirer ce modèle">×</button></span>`).join('');
     const library = `${v ? '<button class="btn" data-vd="save-model">+ Ma vidéo en modèle</button>' : ''}${mine ? `<b class="vd-h">Mes modèles</b>${mine}<b class="vd-h">Fournis</b>` : ''}${models}`;
     const swatches = (prop: string, value: string): string => `<span class="vd-swatches">${SWATCHES.map((c) => `<button data-vd="set" data-arg="${prop}|${c}" style="background:${c}" aria-label="Couleur ${c}" aria-pressed="${value.toLowerCase() === c}"></button>`).join('')}</span>`;
     const anims = (prop: 'in' | 'out', value: Anim): string => `<span class="vd-anims">${ANIMS.map(([id, l]) => `<button data-vd="set" data-arg="${prop}|${id}" aria-pressed="${value === id}" title="${l}">${{ none: '∅', fade: '◐', 'slide-up': '↑', 'slide-down': '↓', 'slide-left': '←', 'slide-right': '→', pop: '✸', zoom: '⤢' }[id]}</button>`).join('')}</span>`;
-    const range = (prop: string, label: string, value: number, min: number, max: number, step: number): string => `<label>${label} <output>${Math.round(value * 100) / 100}</output><input type="range" data-vd-prop="${prop}" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+    const range = (prop: string, label: string, value: number, min: number, max: number, step: number): string => `<label>${label} <output>${prop === 'tdur' ? `${Math.round(value * 100) / 100} s` : `${Math.round(value * 100)} %`}</output><input type="range" data-vd-prop="${prop}" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
     const m = this.mark;
     const props = m && !b ? `
       <b class="vd-h">À retravailler · #${m.tag}</b><p class="vd-hint">${clock(m.start)} → ${clock(m.end)}</p>
       <label>Ce qu’il faut changer<textarea data-vd-prop="note" rows="4" placeholder="Ex. : plus rythmé, changer le texte…">${esc(m.note)}</textarea></label>${m.reply ? `<p class="vd-hint">Réponse de l’IA : ${esc(m.reply)}</p>` : ''}
       <button class="btn fill" data-vd="cite-mark">Copier pour mon IA</button><button class="btn" data-vd="drop-mark">Retirer le repère</button>` : b ? `
       <label class="vd-tag">Étiquette<span>#<input data-vd-prop="tag" value="${esc(b.tag)}"><button data-vd="cite" title="Copier la référence pour ton IA">⧉</button></span></label>
-      ${b.track === 'texte' ? `<label>Texte<textarea data-vd-prop="text" rows="3">${esc(b.text)}</textarea></label>
+      ${b.track === 'texte' ? `<label>Texte<textarea data-vd-prop="text" rows="3">${esc(b.text)}</textarea></label>${(findElement(b.el)?.spec as Partial<TexteSpec> | undefined)?.mark ? '<p class="vd-hint">Les mots entre [[ et ]] ressortent.</p>' : ''}
         <label>Style<select data-vd-prop="style">${STYLES.map((s) => `<option value="${s.id}"${s.id === b.style ? ' selected' : ''}>${s.label}</option>`).join('')}</select></label>
         <label>Couleur</label>${swatches('color', b.color)}<label>Fond du texte</label>${swatches('bg', b.bg)}
         ${range('size', 'Taille', b.size, 0.03, 0.2, 0.005)}${range('y', 'Hauteur', b.y, 0.05, 0.95, 0.01)}
@@ -1099,35 +1235,41 @@ export class VideoEditor {
       ${b.src && kindOf(b.src) !== 'image' ? `${range('volume', 'Volume', b.volume, 0, 2, 0.05)}` : ''}
       ${b.src && kindOf(b.src) === 'video' ? `<label>Vitesse<select data-vd-prop="speed">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => `<option value="${s}"${s === b.speed ? ' selected' : ''}>×${s}</option>`).join('')}</select></label>` : ''}
       <label>Durée (s)<input type="number" step="0.1" min="0.1" data-vd-prop="dur" value="${b.dur}"></label>`
-      : v ? `<label>Nom<input data-vd-prop="name" value="${esc(v.name)}"></label><label>Format</label><span class="vd-formats">${VFORMATS.map((f) => `<button data-vd="format" data-arg="${f.id}" aria-pressed="${v.w === f.w && v.h === f.h}">${f.label}</button>`).join('')}</span><b class="vd-h">Son du film</b>${soundPanel(v)}<p class="vd-hint">Clique un bloc pour le modifier. Glisse sur la règle du temps pour couper un passage.</p>` : '';
+      : v && this.filmPanel ? `<b class="vd-h">Réglages du film</b><label>Format</label><span class="vd-formats">${VFORMATS.map((f) => `<button data-vd="format" data-arg="${f.id}" aria-pressed="${v.w === f.w && v.h === f.h}">${f.label}</button>`).join('')}</span><b class="vd-h">Son du film</b>${soundPanel(v)}${cutsHtml(v)}` : '';
     const ib = (act: string, icon: string, label: string, off: boolean): string => `<button class="vd-ic" data-vd="${act}" title="${label}" aria-label="${label}"${off ? ' disabled' : ''}>${icon}</button>`;
     const end = v ? total(v) : 0, span = Math.max(10, end * 1.08);
     // Le nom de l'IA reste sur chaque bloc qu'elle a touché, jusqu'à ce que tu gardes ou annules.
     const who = (id: string): string => { for (let g = d.ai; g; g = g.was) if (g.ids.includes(id)) return g.by; return ''; };
-    const tracks = TRACKS.map(([id, label]) => `<div class="vd-row"><span class="vd-rowname">${label}</span><div class="vd-lane" data-lane="${id}">${v ? ofTrack(v, id).map((x) => `<div class="vd-block vd-${id}${x.id === d.block ? ' on' : ''}${who(x.id) ? ' ai' : ''}${this.arrive.has(x.id) ? ' arrive' : ''}" data-block="${x.id}" role="button" tabindex="0" aria-label="${esc(x.tag)}, ${x.dur} secondes" style="${this.arrive.has(x.id) ? `animation-delay:${this.arrive.get(x.id)! * 140}ms;` : ''}left:${(x.start / span) * 100}%;width:${(x.dur / span) * 100}%${id === 'video' && !x.src ? `;--fill:${x.fill}` : ''}"><i data-edge="start"></i><span>#${esc(x.tag)}${x.track === 'texte' ? ` · ${esc(x.img || x.text)}` : ''}</span>${who(x.id) ? `<em class="vd-who">${esc(who(x.id))}</em>` : ''}<i data-edge="end"></i></div>`).join('') : ''}</div></div>`).join('');
+    const tracks = TRACKS.map(([id, label]) => `<div class="vd-row"><span class="vd-rowname">${label}</span><div class="vd-lane" data-lane="${id}">${v ? ofTrack(v, id).map((x) => `<div class="vd-block vd-${id}${x.id === d.block ? ' on' : ''}${who(x.id) ? ' ai' : ''}${this.arrive.has(x.id) ? ' arrive' : ''}" data-block="${x.id}" role="button" tabindex="0" aria-label="${esc(x.tag)}, ${x.dur} secondes" title="#${esc(x.tag)}${who(x.id) ? ` · ${esc(who(x.id))}` : ''}" style="${this.arrive.has(x.id) ? `animation-delay:${this.arrive.get(x.id)! * 140}ms;` : ''}left:${(x.start / span) * 100}%;width:${(x.dur / span) * 100}%${id === 'video' && !x.src ? `;--fill:${x.fill}` : ''}"><i data-edge="start"></i><span>${x.track === 'texte' && (x.img || x.text) ? esc(x.img || plainText(x.text)) : `#${esc(x.tag)}`}</span>${who(x.id) ? `<em class="vd-who">${esc(who(x.id))}</em>` : ''}<i data-edge="end"></i></div>`).join('') : ''}</div></div>`).join('');
     const bands = (v?.marks ?? []).map((x) => `<button class="vd-mark${x.id === d.mark ? ' on' : ''}" data-mark="${x.id}" style="left:${(x.start / span) * 100}%;width:${((x.end - x.start) / span) * 100}%" title="${esc(x.note || 'À retravailler')}">#${x.tag}</button>`).join('');
     const ticks = Array.from({ length: Math.floor(span / this.tick(span)) + 1 }, (_, i) => i * this.tick(span)).map((s) => `<i style="left:${(s / span) * 100}%">${s}s</i>`).join('');
     // Redessiner détruit le bouton cliqué : on garde le clavier sur l'éditeur (Suppr, Ctrl+V…).
     const hadFocus = this.element.contains(document.activeElement);
+    const list = this.tab === 'media' ? media : this.tab === 'text' ? texts : this.tab === 'anims' ? looks : this.tab === 'versions' ? versions : this.tab === 'rendus' ? this.rendusHtml(d) : library;
+    const off = v && end ? '' : ' disabled';
     this.element.innerHTML = `
-      <div class="vd-lib"><div class="vd-tabs">${tabs}</div><div class="vd-list">${this.tab === 'media' ? media : this.tab === 'text' ? texts : this.tab === 'anims' ? looks : this.tab === 'versions' ? versions : this.tab === 'rendus' ? this.rendusHtml(d) : library}</div></div>
+      <header class="vd-top"><button class="vd-tool" data-vd="home">‹ Mes vidéos</button>${v ? `<input class="vd-name" data-vd-prop="name" value="${esc(v.name)}" aria-label="Nom de la vidéo">` : ''}
+        <span class="vd-now" data-vd-live>${esc(liveLine(this.live, Date.now()))}</span><button class="vd-tool" data-vd="follow" aria-pressed="${this.follow}" title="Se placer là où l’IA travaille">Suivre l’IA</button>
+        <button class="vd-tool" data-vd="film-set" aria-pressed="${this.filmPanel && !b && !m}"${v ? '' : ' disabled'}>Réglages du film${v?.cuts?.length ? ` · ${v.cuts.length} coupe${v.cuts.length > 1 ? 's' : ''}` : ''}</button>
+        ${this.rendering ? `<progress max="100" value="${this.percent}" aria-label="Rendu en cours"></progress><button class="btn" data-vd="cancel">Arrêter</button>` : `<span class="vd-export"><button class="btn fill" data-vd="export"${off}>Exporter</button><button class="btn fill" data-vd="export-menu" aria-label="Autres exports" aria-expanded="${this.exportMenu}"${off}>▾</button>${this.exportMenu ? '<span class="vd-menu"><button data-vd="export-draft"><b>Brouillon rapide</b><small>Moitié de la taille, pour juger le montage</small></button><button data-vd="export-max"><b>Qualité maximale</b><small>Pour la livraison finale, plus long</small></button></span>' : ''}</span>`}</header>
+      <nav class="vd-rail" aria-label="Ajouter et régler">${tabs}</nav>
+      ${this.panel ? `<div class="vd-lib"><div class="vd-list">${list}</div></div>` : ''}
       <div class="vd-view">
         ${d.error ? `<div class="err"><i class="adot"></i>${esc(d.error)}</div>` : ''}
-        <div class="vd-live"><span data-vd-live>${esc(liveLine(this.live, Date.now()))}</span><button class="chip" data-vd="follow" aria-pressed="${this.follow}" title="Se placer là où l’IA travaille">Suivre l’IA</button></div>
         ${gestureHtml(d.ai)}
-        <div class="vd-screen">${v ? '<canvas aria-label="Aperçu de la vidéo"></canvas>' : `<div class="vd-start"><b>Demande une vidéo à ton IA, ou pars d’un modèle</b><div>${models}</div></div>`}</div>
+        <div class="vd-screen">${v && (end || this.panel) ? '<canvas aria-label="Aperçu de la vidéo"></canvas>' : `<div class="vd-start"><b>${v ? 'Cette vidéo est vide' : 'Demande une vidéo à ton IA, ou pars d’un modèle'}</b>${v ? '<p class="vd-hint">Dépose un média ici, ou demande à ton IA de la monter.</p><div><button class="btn fill" data-vd="import">Importer un média</button></div>' : `<div>${models}</div>`}</div>`}</div>
       </div>
-      <div class="vd-props">${props}</div>
+      ${props ? `<div class="vd-props"><button class="vd-close" data-vd="props-off" aria-label="Fermer les réglages">×</button>${props}</div>` : ''}
       <div class="vd-bar">
         ${ib('play', this.playing ? ICON.pause : ICON.play, 'Lecture (Espace)', !v)}<span class="vd-time"><b data-vd-clock>${clock(d.t)}</b> / ${clock(end)}</span><span class="vd-sep"></span>
-        <button class="vd-tool" data-vd="cutting" aria-pressed="${this.cutting}" title="Glisse sur les pistes pour surligner un passage (C)"${v ? '' : ' disabled'}>${ICON.cut}<span>Sélectionner</span></button>${ib('split', ICON.split, 'Couper en deux à la tête de lecture (S)', !b)}${ib('copy', ICON.copy, 'Copier (Ctrl+C)', !b)}${ib('paste', ICON.paste, 'Coller (Ctrl+V)', !this.clipboard || !v)}${ib('dup', ICON.dup, 'Dupliquer (Ctrl+D)', !b)}${ib('del', ICON.trash, 'Supprimer (Suppr)', !b)}<button class="vd-tool" data-vd="derush" title="Retire les silences du plan choisi (ou de tout le film). Annulable. Reprises et « euh » : demande à ton IA (video_derush)."${v ? '' : ' disabled'}>${ICON.cut}<span>Dérusher</span></button><span class="vd-sep"></span>
-        ${ib('undo', ICON.undo, 'Annuler (Ctrl+Z)', !d.undo.length)}${ib('redo', ICON.redo, 'Rétablir (Ctrl+Y)', !d.redo.length)}
-        <span class="vd-grow"></span>
-        ${d.videos.length > 1 ? `<select data-vd-prop="open" aria-label="Vidéo ouverte">${d.videos.map((x) => `<option value="${x.id}"${x.id === d.sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-        ${this.rendering ? `<progress max="100" value="${this.percent}" aria-label="Rendu en cours"></progress><button class="btn" data-vd="cancel">Arrêter</button>` : `<button class="btn fill" data-vd="export"${v && end ? '' : ' disabled'}>Exporter en MP4</button><button class="btn" data-vd="export-draft"${v && end ? '' : ' disabled'} title="Moitié de la taille, encodage le plus rapide : pour juger le montage, pas pour publier">Brouillon rapide</button><button class="btn" data-vd="export-max"${v && end ? '' : ' disabled'} title="Encodage lent et débit élevé : la livraison finale, plus longue à rendre">Qualité max</button>`}
+        ${ib('undo', ICON.undo, 'Annuler (Ctrl+Z)', !d.undo.length)}${ib('redo', ICON.redo, 'Rétablir (Ctrl+Y)', !d.redo.length)}<span class="vd-sep"></span>
+        <button class="vd-tool" data-vd="cutting" aria-pressed="${this.cutting}" title="Glisse sur les pistes pour surligner un passage (C)"${v ? '' : ' disabled'}>${ICON.cut}<span>Choisir un passage</span></button><button class="vd-tool" data-vd="derush" title="Retire les silences du plan choisi, ou de tout le film. Pour les reprises et les « euh », demande à ton IA."${off}>Retirer les silences</button>
+        ${b || this.clipboard ? '<span class="vd-sep"></span>' : ''}${b ? `${ib('split', ICON.split, 'Couper en deux à la tête de lecture (S)', false)}${ib('copy', ICON.copy, 'Copier (Ctrl+C)', false)}${ib('dup', ICON.dup, 'Dupliquer (Ctrl+D)', false)}${ib('del', ICON.trash, 'Supprimer (Suppr)', false)}` : ''}${this.clipboard && v ? ib('paste', ICON.paste, 'Coller (Ctrl+V)', false) : ''}
+        <span class="vd-grow"></span>${b || !end ? '' : '<span class="vd-hint">Clique un bloc pour le régler.</span>'}
       </div>
       <div class="vd-time-area${this.cutting ? ' cutting' : ''}">${v ? `<div class="vd-row vd-ruler"><span class="vd-rowname"></span><div class="vd-lane" data-lane="ruler" title="Glisse pour surligner un passage">${ticks}${bands}</div></div>${tracks}<div class="vd-range" hidden><i data-range="a"></i><i data-range="b"></i></div><div class="vd-head"></div>` : ''}</div>
       <div class="vd-pop" role="toolbar" aria-label="Passage surligné" hidden><b></b><button data-vd="range-cut" class="btn fill">Supprimer</button><button data-vd="range-keep" class="btn">Garder seulement</button><button data-vd="range-mark" class="btn">À retravailler par l’IA</button><button data-vd="range-off" class="btn" aria-label="Annuler la sélection">✕</button></div>`;
+    if (this.panel && this.tab === 'text') mountElements(this.element);
     this.arrive = new Map();
     this.element.dataset.span = String(span);
     if (hadFocus && !this.element.contains(document.activeElement)) this.element.focus({ preventScroll: true });
@@ -1470,7 +1612,11 @@ export class VideoEditor {
   private onClick(e: Event): void {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-vd]'); const d = this.doc; if (!el || !d) return;
     const act = el.dataset.vd!, arg = el.dataset.arg ?? '', v = this.video, b = this.block;
-    if (act === 'tab') { this.tab = arg as VideoEditor['tab']; d.picked = null; this.draw(); }
+    if (act === 'home') this.goHome();
+    else if (act === 'tab') { if (this.panel && this.tab === arg) this.panel = false; else this.openTab(arg as VideoEditor['tab']); d.picked = null; this.draw(); }
+    else if (act === 'film-set') { this.filmPanel = !this.filmPanel; if (this.filmPanel) { d.block = ''; d.mark = ''; } this.draw(); }
+    else if (act === 'export-menu') { this.exportMenu = !this.exportMenu; this.draw(); }
+    else if (act === 'props-off') { d.block = ''; d.mark = ''; this.filmPanel = false; this.draw(); }
     else if (act === 'folder') { if (!this.openFolders.delete(arg)) this.openFolders.add(arg); this.draw(); }
     else if (act === 'ver-save' && v) {
       const name = this.element.querySelector<HTMLInputElement>('[data-vd-vname]')?.value ?? '';
@@ -1482,7 +1628,7 @@ export class VideoEditor {
     }
     else if (act === 'pick-on') { d.picked = []; this.draw(); }
     else if (act === 'pick-off') { d.picked = null; this.draw(); }
-    else if (act === 'slides') { const list = d.picked ?? []; d.picked = null; this.stop(); this.tab = 'anims'; this.show(slideshow(list, `Images ${d.videos.length + 1}`, VFORMATS.find((f) => v && f.w === v.w && f.h === v.h)?.id)); toast(true, 'Vidéo créée. Change les mouvements, ou demande à ton IA.'); }
+    else if (act === 'slides') { const list = d.picked ?? []; d.picked = null; this.stop(); this.openTab('anims'); this.show(slideshow(list, `Images ${d.videos.length + 1}`, VFORMATS.find((f) => v && f.w === v.w && f.h === v.h)?.id)); toast(true, 'Vidéo créée. Change les mouvements, ou demande à ton IA.'); }
     else if (act === 'fx') { const [prop, id] = arg.split('|'); this.applyLook(prop as 'motion' | 'transition', id); }
     else if (act === 'save-model' && v) { d.templates.unshift(toTemplate(v, v.name)); this.saveTemplates(); this.draw(); toast(true, `« ${v.name} » enregistrée dans tes modèles.`); }
     else if (act === 'drop-model') { d.templates = d.templates.filter((x) => x.id !== arg); this.saveTemplates(); this.draw(); toast(true, 'Modèle retiré.'); }
@@ -1503,6 +1649,10 @@ export class VideoEditor {
       const style = STYLES.find((s) => s.id === arg)!;
       this.commit(() => { const n = addBlock(this.video!, { track: 'texte', style: style.id, color: style.color, bg: style.bg, y: style.y, size: style.size, tag: style.id, text: 'Ton texte', start: d.t, dur: 3 }); d.block = n.id; });
     }
+    else if (act === 'add-el') {
+      const e = findElement(arg); if (!e) return; if (!v) this.newVideo('vide');
+      this.commit(() => { const n = addBlock(this.video!, { ...elementDefaults(e), tag: cleanTag(e.name.toLowerCase().replace(/[^\p{L}\d]+/gu, '-')) || 'texte', text: e.sample || 'Ton texte', start: d.t, dur: 3 }); d.block = n.id; });
+    }
     else if (act === 'undo') this.history('undo');
     else if (act === 'redo') this.history('redo');
     else if (act === 'follow') { this.follow = !this.follow; writeFollow(this.follow); this.draw(); }
@@ -1515,13 +1665,12 @@ export class VideoEditor {
     else if (act === 'keep-ai') { d.ai = null; this.draw(); }
     else if (!v) return;
     else if (act === 'play') this.play();
-    else if (act === 'export') void this.export();
-    else if (act === 'export-draft') void this.export('draft');
-    else if (act === 'export-max') void this.export('max');
+    else if (act.startsWith('export')) { this.exportMenu = false; void this.export(act === 'export-draft' ? 'draft' : act === 'export-max' ? 'max' : ''); this.draw(); }
     else if (act === 'cancel') void this.invoke?.('studio_cancel');
     else if (act === 'format') { const f = VFORMATS.find((x) => x.id === arg)!; this.commit(() => { v.w = f.w; v.h = f.h; }); }
     else if (act === 'paste') this.paste();
     else if (act === 'derush') void this.derushNow();
+    else if (act === 'cut-back') { const before = this.snapshot(); if (restoreCut(v, arg)) { this.remember(before); this.save(); this.draw(); } else toast(false, 'Ce passage n’a plus sa place : les plans autour ont changé.'); }
     else if (act === 'job-approve' || act === 'job-refuse') void this.rendusAnswer(d, arg, act === 'job-approve');
     else if (!b) return;
     else if (act === 'set') { const [prop, val] = arg.split('|'); this.commit(() => { (b as unknown as Record<string, unknown>)[prop] = prop === 'bg' && b.bg === val ? '' : val; }); }
@@ -1529,7 +1678,7 @@ export class VideoEditor {
     else if (act === 'copy') this.copy();
     else if (act === 'dup') this.commit(() => { d.block = pasteBlock(v, b, Math.round((b.start + b.dur) * 10) / 10, b.id).id; });
     else if (act === 'del') this.remove();
-    else if (act === 'replace') { this.element.dataset.replace = b.id; this.tab = 'media'; this.draw(); toast(true, 'Clique le nouveau média à gauche, ou « Importer ».'); }
+    else if (act === 'replace') { this.element.dataset.replace = b.id; this.openTab('media'); this.draw(); toast(true, 'Clique le nouveau média à gauche, ou « Importer ».'); }
     else if (act === 'cite') {
       const ref = `#${b.tag} de la vidéo « ${v.name} » (id ${v.id})`;
       void navigator.clipboard?.writeText(ref).then(() => toast(true, 'Référence copiée : colle-la dans ton IA avec ta demande.'), () => toast(false, 'Copie impossible.'));
@@ -1556,7 +1705,6 @@ export class VideoEditor {
   }
   private onChange(e: Event): void {
     const el = e.target as HTMLInputElement; const d = this.doc; const prop = el.dataset.vdProp; if (!d || !prop) return;
-    if (prop === 'open') { this.stop(); d.sel = el.value; d.block = ''; d.mark = ''; d.range = null; d.t = 0; d.ai = null; this.draw(); return; }
     // Pas de redessin ici : le clic qui fait quitter le champ (« Copier pour mon IA ») doit arriver à destination.
     if (prop === 'note') { const m = this.mark; if (m) { this.remember(); m.note = el.value.slice(0, 500); this.save(); } return; }
     const v = this.video, b = this.block; if (!v) return;
@@ -1575,7 +1723,7 @@ export class VideoEditor {
     });
   }
   private onKey(e: KeyboardEvent): void {
-    if ((e.target as HTMLElement).matches('input, textarea, select')) return;
+    if (this.home || (e.target as HTMLElement).matches('input, textarea, select')) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     const run = (f: () => void): void => { e.preventDefault(); e.stopPropagation(); f(); this.element.focus({ preventScroll: true }); };
     if (mod && k === 'z') run(() => this.history(e.shiftKey ? 'redo' : 'undo'));
@@ -1586,6 +1734,7 @@ export class VideoEditor {
     else if (mod && k === 'd') run(() => { const v = this.video, b = this.block; if (v && b) this.commit(() => { this.doc!.block = pasteBlock(v, b, b.start + b.dur, b.id).id; }); });
     else if (!mod && k === 's') run(() => this.split());
     else if (!mod && k === 'c') run(() => { this.cutting = !this.cutting; if (!this.cutting && this.doc) this.doc.range = null; this.draw(); });
+    else if (e.key === 'Escape' && !this.doc?.range && !this.cutting && (this.exportMenu || this.block || this.mark || this.filmPanel || this.panel)) run(() => { const d = this.doc!; if (this.exportMenu) this.exportMenu = false; else if (d.block || d.mark || this.filmPanel) { d.block = ''; d.mark = ''; this.filmPanel = false; } else this.panel = false; this.draw(); });
     else if (e.key === 'Escape' && (this.doc?.range || this.cutting)) run(() => { this.cutting = false; this.doc!.range = null; this.draw(); });
     else if (e.key === 'Delete' || e.key === 'Backspace') run(() => { if (this.doc?.range && !this.doc.mark) this.cutSelection(false); else this.remove(); });
     else if (e.key === ' ') run(() => this.play());

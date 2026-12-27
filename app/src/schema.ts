@@ -16,18 +16,18 @@ export const KINDS_OF: Record<SType, string[]> = {
 };
 export const isSType = (v: unknown): v is SType => typeof v === 'string' && (STYPES as string[]).includes(v);
 export interface SComment { by: string; text: string; at: number }
-export interface SNode { id: string; label: string; kind: string; layers: Layer[]; by: string; note: string; key?: string; group?: string; order?: number; edited?: boolean; comments?: SComment[]; pos?: Record<string, [number, number]> }
-export interface SEdge { id: string; from: string; to: string; label: string; layer: Layer; by: string; key?: string; edited?: boolean; comments?: SComment[] }
+export interface SNode { id: string; label: string; kind: string; layers: Layer[]; by: string; note: string; key?: string; group?: string; order?: number; edited?: boolean; comments?: SComment[]; pos?: Record<string, [number, number]>; /** La case qui le contient : une case s'ouvre sur sa propre sous-carte. Absent = premier niveau, comme tous les anciens schémas. */ inside?: string }
+export interface SEdge { /** Lien remonté d'un étage : combien il en résume. */ n?: number; id: string; from: string; to: string; label: string; layer: Layer; by: string; key?: string; edited?: boolean; comments?: SComment[] }
 export interface GenSource { kind: 'note' | 'folder' | 'code'; path: string }
 /** Ce que l'agent a vu en dernier (ou ce qui a été généré) : on compare l'état courant à ce point. */
 export interface BNode { id: string; label: string; kind: string; layers: Layer[]; group?: string; nc: number }
 export interface BEdge { id: string; from: string; to: string; label: string; layer: Layer; nc: number }
 export interface Baseline { at: number; by: string; nodes: BNode[]; edges: BEdge[] }
-export interface SchemaUi { clr?: boolean; mode: '2d' | '3d'; sel: string | null; gen: GenSource['kind']; genPath: string; genType: SType | 'auto'; busy: boolean; msg: string }
+export interface SchemaUi { clr?: boolean; mode: '2d' | '3d'; sel: string | null; gen: GenSource['kind']; genPath: string; genType: SType | 'auto'; busy: boolean; msg: string; /** La case ouverte dans chaque couche. */ at?: Partial<Record<Layer, string>> }
 export interface SchemaState { nodes: SNode[]; edges: SEdge[]; loaded: boolean; error: string; layer: Layer; types: Record<Layer, SType>; baseline: Baseline | null; tomb: string[]; src: Partial<Record<Layer, GenSource>>; ui: SchemaUi }
 export const AUTO = 'auto';
 export const schemaBlank = (): SchemaState => ({ nodes: [], edges: [], loaded: false, error: '', layer: 'etat', types: { etat: 'flux', objectif: 'flux', flux: 'flux' }, baseline: null, tomb: [], src: {}, ui: { mode: '2d', sel: null, gen: 'note', genPath: '', genType: 'auto', busy: false, msg: '' } });
-const HUMAN = 'Vous', MAX_N = 300, MAX_E = 600, MAX_C = 20;
+const HUMAN = 'Vous', MAX_N = 3000, MAX_E = 8000, MAX_C = 20;
 const isLayer = (v: unknown): v is Layer => typeof v === 'string' && (LAYERS as string[]).includes(v);
 const clip = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 let seq = 0;
@@ -59,12 +59,13 @@ export function parseSchema(text: string | null): { nodes: SNode[]; edges: SEdge
       if (typeof n.group === 'string' && n.group.trim()) node.group = clip(n.group, 80);
       if (typeof n.order === 'number' && Number.isFinite(n.order)) node.order = n.order;
       if (n.edited === true) node.edited = true;
+      if (typeof n.inside === 'string' && n.inside) node.inside = n.inside.slice(0, 40);
       const c = comments(n.comments); if (c) node.comments = c;
       if (n.pos && typeof n.pos === 'object') { const p: Record<string, [number, number]> = {}; for (const [k, v] of Object.entries(n.pos as Record<string, unknown>)) if (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x))) p[k.slice(0, 30)] = [v[0], v[1]]; if (Object.keys(p).length) node.pos = p; }
       out.nodes.push(node);
       if (out.nodes.length >= MAX_N) break;
     }
-    const ids = new Set(out.nodes.map((n) => n.id));
+    const ids = new Set(out.nodes.map((n) => n.id)); mendInside(out.nodes);
     for (const e of (Array.isArray(r.edges) ? r.edges : []) as Record<string, unknown>[]) {
       if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !isLayer(e.layer)) continue;
       if (typeof e.from !== 'string' || typeof e.to !== 'string' || !ids.has(e.from) || !ids.has(e.to)) continue;
@@ -87,21 +88,62 @@ export const serializeSchema = (s: SchemaState): string => JSON.stringify({ node
 /** Recharge l'état depuis le texte du fichier (garde l'interface). */
 export function loadInto(s: SchemaState, text: string | null): void { const r = parseSchema(text); s.nodes = r.nodes; s.edges = r.edges; s.types = r.types; s.baseline = r.baseline; s.tomb = r.tomb; s.src = r.src; }
 
-/** Ajoute (ou retrouve par son nom) un nœud, et l'inscrit dans la couche. */
-export function addNode(s: SchemaState, v: { label: string; kind?: string; layer: Layer; by: string; note?: string; group?: string; order?: number }, now: number): SNode | string {
+/* ---------- cartes dans les cases ---------- */
+/** Une case dont le contenant a disparu, ou qui se contiendrait elle-même, remonte au premier niveau. */
+function mendInside(nodes: SNode[]): void {
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) { if (!n.inside) continue; const seen = new Set([n.id]); let p = by.get(n.inside); if (!p) { delete n.inside; continue; } while (p) { if (seen.has(p.id)) { delete n.inside; break; } seen.add(p.id); p = p.inside ? by.get(p.inside) : undefined; } }
+}
+/** Le contenant d'un élément dans cette couche ('' = premier niveau, aussi quand son contenant n'est pas dans la couche). */
+const homes = (s: SchemaState, l: Layer): ((n: SNode) => string) => { const inL = new Set(s.nodes.filter((n) => n.layers.includes(l)).map((n) => n.id)); return (n) => (n.inside && inL.has(n.inside) ? n.inside : ''); };
+/** La case ouverte dans la couche ; '' si aucune, ou si elle n'existe plus. */
+export const openAt = (s: SchemaState, l: Layer): string => { const at = s.ui.at?.[l] ?? ''; return at && s.nodes.some((n) => n.id === at && n.layers.includes(l)) ? at : ''; };
+export function openBox(s: SchemaState, l: Layer, id: string): void { s.ui.at = { ...(s.ui.at ?? {}), [l]: id }; s.ui.sel = null; }
+/** De la carte entière à la case : le fil d'Ariane. */
+export function pathOf(s: SchemaState, l: Layer, id: string): SNode[] { const home = homes(s, l), by = new Map(s.nodes.map((n) => [n.id, n])), out: SNode[] = []; let n = by.get(id); while (n && !out.includes(n)) { out.unshift(n); n = by.get(home(n)); } return out; }
+/** Tout ce que contient une case, à tous les étages. */
+export function contentOf(s: SchemaState, l: Layer, id: string): SNode[] { const home = homes(s, l), kids = new Map<string, SNode[]>(); for (const n of s.nodes) if (n.layers.includes(l)) { const h = home(n); (kids.get(h) ?? kids.set(h, []).get(h)!).push(n); } const out: SNode[] = [], todo = [id]; while (todo.length) for (const n of kids.get(todo.pop()!) ?? []) { out.push(n); todo.push(n.id); } return out; }
+export interface SView { nodes: SNode[]; edges: SEdge[]; /** Éléments directement dans chaque case. */ inner: Map<string, number>; /** Liens qui sortent de la case ouverte. */ out: { mine: string; other: string; to: boolean }[] }
+/** Une seule couche de cases à la fois : un lien entre deux contenus se voit entre leurs cases. */
+export function viewOf(s: SchemaState, l: Layer, at: string = openAt(s, l)): SView {
+  const home = homes(s, l), by = new Map(s.nodes.map((n) => [n.id, n])), inner = new Map<string, number>(), nodes: SNode[] = [];
+  for (const n of s.nodes) { if (!n.layers.includes(l)) continue; const h = home(n); if (h === at) nodes.push(n); if (h) inner.set(h, (inner.get(h) ?? 0) + 1); }
+  const shown = new Set(nodes.map((n) => n.id)), lifted = new Map<string, string>();
+  const lift = (id: string): string => { const had = lifted.get(id); if (had !== undefined) return had; let x = id; const seen = new Set<string>(); while (x && !shown.has(x) && !seen.has(x)) { seen.add(x); const n = by.get(x); x = n ? home(n) : ''; } const r = shown.has(x) ? x : ''; lifted.set(id, r); return r; };
+  const edges: SEdge[] = [], more = new Map<string, SEdge[]>(), out: SView['out'] = [];
+  for (const e of s.edges) {
+    if (e.layer !== l) continue; const a = lift(e.from), b = lift(e.to);
+    if (a && b) { if (a === e.from && b === e.to) edges.push(e); else if (a !== b) (more.get(`${a}>${b}`) ?? more.set(`${a}>${b}`, []).get(`${a}>${b}`)!).push(e); }
+    else if (at && a !== b) out.push(a ? { mine: a, other: e.to, to: true } : { mine: b, other: e.from, to: false });
+  }
+  const real = new Set(edges.map((e) => `${e.from}>${e.to}`));
+  for (const [k, list] of more) if (!real.has(k)) { const [from, to] = k.split('>') as [string, string]; edges.push({ id: `~${k}`, from, to, label: list.length > 1 ? `${list.length}` : list[0]!.label, n: list.length, layer: l, by: AUTO }); }
+  return { nodes, edges, inner, out };
+}
+/** Les vrais liens derrière un trait entre deux cases. */
+export function behind(s: SchemaState, l: Layer, id: string): SEdge[] {
+  if (!id.startsWith('~')) return []; const [a, b] = id.slice(1).split('>') as [string, string], A = new Set([a, ...contentOf(s, l, a).map((n) => n.id)]), B = new Set([b, ...contentOf(s, l, b).map((n) => n.id)]);
+  return s.edges.filter((e) => e.layer === l && A.has(e.from) && B.has(e.to));
+}
+
+/** Ajoute (ou retrouve par son nom, au même endroit) un nœud, et l'inscrit dans la couche. */
+export function addNode(s: SchemaState, v: { label: string; kind?: string; layer: Layer; by: string; note?: string; group?: string; order?: number; inside?: string }, now: number): SNode | string {
   const label = clip(v.label, 80); if (!label) return 'Le nom est obligatoire.';
-  const ex = s.nodes.find((n) => norm(n.label) === norm(label));
+  const ex = s.nodes.find((n) => (n.inside ?? '') === (v.inside ?? '') && norm(n.label) === norm(label));
   if (ex) { if (!ex.layers.includes(v.layer)) ex.layers.push(v.layer); return ex; }
   if (s.nodes.length >= MAX_N) return 'Trop de nœuds.';
   const n: SNode = { id: newId(now, 'n'), label, kind: clip(v.kind, 30) || 'système', layers: [v.layer], by: v.by, note: clip(v.note, 300) };
+  if (v.inside && s.nodes.some((x) => x.id === v.inside)) n.inside = v.inside;
   if (v.group?.trim()) n.group = clip(v.group, 80); if (typeof v.order === 'number' && Number.isFinite(v.order)) n.order = v.order;
   s.nodes.push(n); return n;
 }
 export function addEdge(s: SchemaState, v: { from: string; to: string; label?: string; layer: Layer; by: string }, now: number): SEdge | string {
   if (norm(v.from) === norm(v.to)) return 'Un lien relie deux éléments différents.';
   if (s.edges.length >= MAX_E) return 'Trop de liens.';
-  const a = addNode(s, { label: v.from, layer: v.layer, by: v.by }, now), b = addNode(s, { label: v.to, layer: v.layer, by: v.by }, now);
-  if (typeof a === 'string') return a; if (typeof b === 'string') return b;
+  // Un nom déjà posé quelque part (même dans une case) est celui-là ; sinon il se crée au premier niveau.
+  const end = (ref: string): SNode | string => { const had = findNode(s, ref); if (had) { if (!had.layers.includes(v.layer)) had.layers.push(v.layer); return had; } return addNode(s, { label: ref, layer: v.layer, by: v.by }, now); };
+  const a = end(v.from), b = end(v.to);
+  if (typeof a === 'string') return a; if (typeof b === 'string') return b; if (a.id === b.id) return 'Un lien relie deux éléments différents.';
   const ex = s.edges.find((e) => e.from === a.id && e.to === b.id && e.layer === v.layer);
   if (ex) return ex;
   const e: SEdge = { id: newId(now, 'e'), from: a.id, to: b.id, label: clip(v.label, 60), layer: v.layer, by: v.by };
@@ -111,11 +153,17 @@ export function addEdge(s: SchemaState, v: { from: string; to: string; label?: s
 export function linkIds(s: SchemaState, from: string, to: string, layer: Layer, by: string, now: number): SEdge | string {
   const a = s.nodes.find((n) => n.id === from), b = s.nodes.find((n) => n.id === to);
   if (!a || !b) return 'Élément introuvable.'; if (a.id === b.id) return 'Un lien relie deux éléments différents.';
-  return addEdge(s, { from: a.label, to: b.label, layer, by }, now);
+  return addEdge(s, { from: a.id, to: b.id, layer, by }, now);
 }
 const tombOf = (layer: Layer, key: string): string => `${layer}|${key}`;
+/** Retire une case de la couche, avec tout ce qu'elle contient. */
 export function removeNode(s: SchemaState, id: string, layer: Layer): void {
   const n = s.nodes.find((x) => x.id === id); if (!n) return;
+  for (const k of contentOf(s, layer, id).reverse()) dropNode(s, k, layer);
+  dropNode(s, n, layer); mendInside(s.nodes);
+}
+function dropNode(s: SchemaState, n: SNode, layer: Layer): void {
+  const id = n.id;
   if (n.key && !s.tomb.includes(tombOf(layer, n.key))) s.tomb.push(tombOf(layer, n.key));
   n.layers = n.layers.filter((l) => l !== layer);
   s.edges = s.edges.filter((e) => !(e.layer === layer && (e.from === id || e.to === id)));
@@ -127,12 +175,18 @@ export const removeEdge = (s: SchemaState, id: string): void => {
   s.edges = s.edges.filter((x) => x.id !== id); if (s.ui.sel === `e:${id}`) s.ui.sel = null;
 };
 /** Modifie un nœud. Une modification humaine d'un élément généré le protège des régénérations. */
-export function updateNode(s: SchemaState, id: string, p: { label?: string; kind?: string; group?: string; note?: string; order?: number }, by: string): SNode | string {
+export function updateNode(s: SchemaState, id: string, p: { label?: string; kind?: string; group?: string; note?: string; order?: number; /** '' = premier niveau. */ inside?: string }, by: string): SNode | string {
   const n = s.nodes.find((x) => x.id === id); if (!n) return 'Élément introuvable.';
   if (p.label !== undefined) {
     const label = clip(p.label, 80); if (!label) return 'Le nom est obligatoire.';
-    if (s.nodes.some((x) => x !== n && norm(x.label) === norm(label))) return `« ${label} » existe déjà.`;
+    if (s.nodes.some((x) => x !== n && (x.inside ?? '') === (n.inside ?? '') && norm(x.label) === norm(label))) return `« ${label} » existe déjà.`;
     n.label = label;
+  }
+  if (p.inside !== undefined && p.inside !== (n.inside ?? '')) {
+    const to = s.nodes.find((x) => x.id === p.inside); if (p.inside && !to) return 'Élément introuvable.';
+    for (let x = to; x; x = s.nodes.find((q) => q.id === x!.inside)) if (x === n) return 'Une case ne peut pas se ranger dans elle-même.';
+    if (s.nodes.some((x) => x !== n && (x.inside ?? '') === p.inside && norm(x.label) === norm(n.label))) return `« ${n.label} » existe déjà à cet endroit.`;
+    if (to) { n.inside = to.id; for (const l of n.layers) if (!to.layers.includes(l)) to.layers.push(l); } else delete n.inside; delete n.pos;
   }
   if (p.kind !== undefined && clip(p.kind, 30)) n.kind = clip(p.kind, 30);
   if (p.group !== undefined) { const g = clip(p.group, 80); if (g) n.group = g; else delete n.group; }
@@ -172,6 +226,7 @@ export function clearLayer(s: SchemaState, layer: Layer): { nodes: number; edges
   const gone = new Set(s.nodes.filter((n) => !n.layers.length).map((n) => n.id));
   s.nodes = s.nodes.filter((n) => n.layers.length); s.edges = s.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
   s.tomb = s.tomb.filter((t) => !t.startsWith(`${layer}|`)); delete s.src[layer];
+  mendInside(s.nodes); if (s.ui.at) delete s.ui.at[layer];
   if (s.ui.sel) s.ui.sel = null; s.ui.clr = false;
   return { nodes: before, edges };
 }
@@ -202,7 +257,7 @@ export function gap(s: SchemaState): { addNodes: string[]; dropNodes: string[]; 
 }
 
 /* ---------- génération fusionnée ---------- */
-export interface GenNode { key: string; label: string; kind: string; group?: string; order?: number; note?: string }
+export interface GenNode { key: string; label: string; kind: string; group?: string; order?: number; note?: string; /** Clé de la case qui le contient (déjà donnée avant lui). */ inside?: string }
 export interface GenEdge { from: string; to: string; label?: string }
 export interface GenResult { type: SType; source: GenSource; nodes: GenNode[]; edges: GenEdge[]; summary: string }
 export interface MergeStats { added: number; updated: number; kept: number; removed: number; edgesAdded: number; edgesRemoved: number; skipped: number }
@@ -218,42 +273,47 @@ export const srcId = (g: GenSource): string => `${g.kind}:${g.path}`;
 export function mergeGenerated(s: SchemaState, layer: Layer, g: GenResult, now: number, keepType = false): MergeStats {
   const st: MergeStats = { added: 0, updated: 0, kept: 0, removed: 0, edgesAdded: 0, edgesRemoved: 0, skipped: 0 };
   const pre = srcId(g.source) + '|', tomb = new Set(s.tomb), idOf = new Map<string, string>(), touchedN: string[] = [], touchedE: string[] = [];
+  const spot = (inside: string | undefined, label: string): string => `${inside ?? ''}|${norm(label)}`, byKey = new Map(s.nodes.filter((x) => x.key).map((x) => [x.key!, x])), byName = new Map<string, SNode>(); for (const x of s.nodes) if (!byName.has(spot(x.inside, x.label))) byName.set(spot(x.inside, x.label), x);
   for (const gn of g.nodes) {
+    const inside = gn.inside ? idOf.get(gn.inside) : undefined; if (gn.inside && !inside) { st.skipped++; continue; }
     const key = pre + gn.key; if (tomb.has(tombOf(layer, key))) { st.skipped++; continue; }
-    let n = s.nodes.find((x) => x.key === key) ?? s.nodes.find((x) => norm(x.label) === norm(gn.label));
+    let n = byKey.get(key) ?? byName.get(spot(inside, gn.label));
     if (n) {
       if (!n.layers.includes(layer)) n.layers.push(layer);
       if (!n.key && n.by === AUTO) n.key = key;
       if (n.by === AUTO && !n.edited && n.key === key) {
-        if (!s.nodes.some((x) => x !== n && norm(x.label) === norm(gn.label))) n.label = clip(gn.label, 80);
+        const twin = byName.get(spot(inside, gn.label)); if (!twin || twin === n) n.label = clip(gn.label, 80);
+        if (n.inside !== inside) { if (inside) n.inside = inside; else delete n.inside; delete n.pos; }
         n.kind = gn.kind; if (gn.group) n.group = gn.group; else delete n.group; if (gn.order !== undefined) n.order = gn.order; n.note = clip(gn.note, 300); st.updated++;
       } else st.kept++;
     } else {
       if (s.nodes.length >= MAX_N) { st.skipped++; continue; }
-      n = { id: newId(now, 'n'), label: clip(gn.label, 80) || '?', kind: gn.kind, layers: [layer], by: AUTO, note: clip(gn.note, 300), key };
+      n = { id: newId(now, 'n'), label: clip(gn.label, 80) || '?', kind: gn.kind, layers: [layer], by: AUTO, note: clip(gn.note, 300), key, ...(inside ? { inside } : {}) };
       if (gn.group) n.group = gn.group; if (gn.order !== undefined) n.order = gn.order;
-      s.nodes.push(n); st.added++;
+      s.nodes.push(n); byKey.set(key, n); byName.set(spot(inside, n.label), n); st.added++;
     }
     idOf.set(gn.key, n.id); touchedN.push(n.id);
   }
-  const want = new Set<string>();
+  const want = new Set<string>(), exKey = new Map<string, SEdge>(); for (const e of s.edges) if (e.layer === layer) { if (e.key) exKey.set(e.key, e); if (!exKey.has(`${e.from}>${e.to}`)) exKey.set(`${e.from}>${e.to}`, e); }
   for (const ge of g.edges) {
     const a = idOf.get(ge.from), b = idOf.get(ge.to); if (!a || !b || a === b) continue;
     const key = `e|${pre}${ge.from}>${ge.to}`; want.add(key);
     if (tomb.has(tombOf(layer, key))) continue;
-    const ex = s.edges.find((e) => e.layer === layer && (e.key === key || (e.from === a && e.to === b)));
+    const ex = exKey.get(key) ?? exKey.get(`${a}>${b}`);
     if (ex) { if (ex.by === AUTO && !ex.edited && ex.key === key) ex.label = clip(ge.label, 60); touchedE.push(ex.id); continue; }
     if (s.edges.length >= MAX_E) break;
-    const e: SEdge = { id: newId(now, 'e'), from: a, to: b, label: clip(ge.label, 60), layer, by: AUTO, key }; s.edges.push(e); st.edgesAdded++; touchedE.push(e.id);
+    const e: SEdge = { id: newId(now, 'e'), from: a, to: b, label: clip(ge.label, 60), layer, by: AUTO, key }; s.edges.push(e); exKey.set(key, e); exKey.set(`${a}>${b}`, e); st.edgesAdded++; touchedE.push(e.id);
   }
   const live = new Set(g.nodes.map((x) => pre + x.key));
   for (const n of [...s.nodes]) {
     if (!n.key?.startsWith(pre) || live.has(n.key) || !n.layers.includes(layer)) continue;
     if (n.by !== AUTO || n.edited || n.comments?.length) { st.kept++; continue; }
     n.layers = n.layers.filter((l) => l !== layer); s.edges = s.edges.filter((e) => !(e.layer === layer && (e.from === n.id || e.to === n.id)));
-    if (!n.layers.length) s.nodes = s.nodes.filter((x) => x !== n);
+    // Ce qu'on y avait rangé à la main remonte d'un étage au lieu de disparaître.
+    if (!n.layers.length) { for (const x of s.nodes) if (x.inside === n.id) { if (n.inside) x.inside = n.inside; else delete x.inside; } s.nodes = s.nodes.filter((x) => x !== n); }
     st.removed++;
   }
+  mendInside(s.nodes);
   const before = s.edges.length;
   s.edges = s.edges.filter((e) => !(e.layer === layer && e.by === AUTO && e.key?.startsWith(`e|${pre}`) && !want.has(e.key) && !e.edited && !e.comments?.length));
   st.edgesRemoved = before - s.edges.length;
@@ -277,14 +337,22 @@ export function touchBaseline(s: SchemaState, nodeIds: string[], edgeIds: string
 
 /* ---------- outils MCP ---------- */
 export const SCHEMA_TOOLS = ['schema_read', 'schema_add_node', 'schema_add_edge', 'schema_update_node', 'schema_comment', 'schema_set_type', 'schema_diff'];
-const findNode = (s: SchemaState, ref: string): SNode | undefined => s.nodes.find((n) => n.id === ref) ?? s.nodes.find((n) => norm(n.label) === norm(ref));
+/** Par identifiant, par nom (le premier niveau d'abord), ou par chemin « Case > Élément ». */
+function findNode(s: SchemaState, ref: string): SNode | undefined {
+  const named = s.nodes.find((n) => n.id === ref) ?? s.nodes.find((n) => !n.inside && norm(n.label) === norm(ref)) ?? s.nodes.find((n) => norm(n.label) === norm(ref)); if (named || !ref.includes('>')) return named;
+  let at: SNode | undefined; for (const part of ref.split('>')) { const up = at?.id ?? ''; at = s.nodes.find((n) => (n.inside ?? '') === up && norm(n.label) === norm(part)); if (!at) return undefined; } return at;
+}
 const cmt = (c: SComment[] | undefined): string => (c?.length ? c.map((x) => `\n      » ${x.by}: ${x.text}`).join('') : '');
-export function readText(s: SchemaState, layer?: Layer): string {
+/** Au-delà, une couche se lit case par case. */
+const READ_ALL = 80;
+export function readText(s: SchemaState, layer?: Layer, at = ''): string {
   const ls = layer ? [layer] : LAYERS, lab = (id: string): string => s.nodes.find((n) => n.id === id)?.label ?? '?';
   const who = (by: string): string => (by === HUMAN ? '' : by === AUTO ? ' {generated}' : ` {${by}}`);
+  const whole = (l: Layer): boolean => !at && nodesOf(s, l).length <= READ_ALL;
+  const rows = (l: Layer): [SNode, number, number][] => { const one = (at2: string, d: number): [SNode, number, number][] => { const v = viewOf(s, l, at2); return v.nodes.flatMap((n): [SNode, number, number][] => { const kids = v.inner.get(n.id) ?? 0; return whole(l) ? [[n, d, 0], ...(kids ? one(n.id, d + 1) : [])] : [[n, d, kids]]; }); }; return one(at, 0); };
   return ls.map((l) => `## ${LAYER_LABEL[l]} (layer ${l}) · type ${typeOf(s, l)} = ${STYPE_LABEL[typeOf(s, l)]}${s.src[l] ? ` · generated from ${s.src[l]?.kind} ${s.src[l]?.path || '(whole space)'}` : ''}\n`
-    + (nodesOf(s, l).map((n) => `- [${n.kind}] ${n.label}${n.group ? ` (group: ${n.group})` : ''}${typeof n.order === 'number' ? ` #${n.order}` : ''}${who(n.by)}${n.note ? ` — ${n.note}` : ''}${cmt(n.comments)}`).join('\n') || '(empty)') + '\n'
-    + edgesOf(s, l).map((e) => `  ${lab(e.from)} -> ${lab(e.to)}${e.label ? ` (${e.label})` : ''}${who(e.by)}${cmt(e.comments)}`).join('\n')).join('\n\n');
+    + (at ? `Inside "${pathOf(s, l, at).map((n) => n.label).join(' > ')}"\n` : '') + (rows(l).map(([n, d, kids]) => `${'  '.repeat(d)}- [${n.kind}] ${n.label}${n.group ? ` (group: ${n.group})` : ''}${typeof n.order === 'number' ? ` #${n.order}` : ''}${who(n.by)}${n.note ? ` — ${n.note}` : ''}${kids ? ` · contains ${kids}: schema_read inside="${n.id}"` : ''}${cmt(n.comments)}`).join('\n') || '(empty)') + '\n'
+    + (whole(l) ? edgesOf(s, l) : viewOf(s, l, at).edges).map((e) => `  ${lab(e.from)} -> ${lab(e.to)}${e.label ? ` (${e.label})` : ''}${who(e.by)}${cmt(e.comments)}`).join('\n')).join('\n\n');
 }
 export function schemaTool(s: SchemaState, tool: string, a: Record<string, unknown>, client: string, now: number): { text: string; isError: boolean; dirty: boolean } {
   const who = (client.trim().split(/\s+/)[0] || 'agent').slice(0, 40);
@@ -294,6 +362,8 @@ export function schemaTool(s: SchemaState, tool: string, a: Record<string, unkno
   const str = (k: string): string | undefined => (typeof a[k] === 'string' ? (a[k] as string) : undefined);
   if (tool === 'schema_read') {
     const g = gap(s), pend = diffCount(diff(s, layer));
+    const box = str('inside') ? findNode(s, str('inside')!) : undefined; if (str('inside') && !box) return bad(`Unknown element "${str('inside')}".`);
+    if (box) return { text: readText(s, layer ?? box.layers[0], box.id), isError: false, dirty: false };
     return { text: readText(s, layer) + (layer ? '' : `\n\n## Gap (goal vs current)\nTo add: ${[...g.addNodes, ...g.addEdges].join('; ') || 'none'}\nTo remove: ${[...g.dropNodes, ...g.dropEdges].join('; ') || 'none'}`) + (pend ? `\n\n${pend} change(s) by the user since you last looked: call schema_diff to see them with their comments.` : ''), isError: false, dirty: false };
   }
   if (tool === 'schema_diff') {
@@ -310,7 +380,7 @@ export function schemaTool(s: SchemaState, tool: string, a: Record<string, unkno
   if (tool === 'schema_update_node') {
     const n = findNode(s, String(a.node ?? '')); if (!n) return bad(`Unknown element "${String(a.node ?? '')}" (see schema_read).`);
     if (n.by === HUMAN || n.edited) return bad(`"${n.label}" was made or edited by the user: their version is the truth. Suggest your change with schema_comment instead.`);
-    const r = updateNode(s, n.id, { label: str('label'), kind: str('kind'), group: str('group'), note: str('note'), order: typeof a.order === 'number' ? a.order : undefined }, who);
+    const r = updateNode(s, n.id, { label: str('label'), kind: str('kind'), group: str('group'), note: str('note'), order: typeof a.order === 'number' ? a.order : undefined, inside: str('inside') === undefined ? undefined : str('inside') === '' ? '' : findNode(s, str('inside')!)?.id ?? '?' }, who);
     if (typeof r === 'string') return bad(r);
     r.by = r.by === AUTO ? who : r.by; return ok(`Updated "${r.label}". The user sees the change.`, [r.id]);
   }
@@ -326,7 +396,7 @@ export function schemaTool(s: SchemaState, tool: string, a: Record<string, unkno
     return ok('Comment added. The user sees it next to the element.', target.startsWith('n:') ? [target.slice(2)] : [], target.startsWith('e:') ? [target.slice(2)] : []);
   }
   if (!layer) return bad('layer must be etat, objectif or flux.');
-  if (tool === 'schema_add_node') { const r = addNode(s, { label: String(a.label ?? ''), kind: str('kind'), layer, by: who, note: str('note'), group: str('group'), order: typeof a.order === 'number' ? a.order : undefined }, now); return typeof r === 'string' ? bad(r) : ok(`Node "${r.label}" is in ${LAYER_LABEL[layer]}. The user sees it and can edit it.`, [r.id]); }
+  if (tool === 'schema_add_node') { const box = str('inside') ? findNode(s, str('inside')!) : undefined; if (str('inside') && !box) return bad(`Unknown element "${str('inside')}": add the containing box first.`); if (box && !box.layers.includes(layer)) box.layers.push(layer); const r = addNode(s, { inside: box?.id, label: String(a.label ?? ''), kind: str('kind'), layer, by: who, note: str('note'), group: str('group'), order: typeof a.order === 'number' ? a.order : undefined }, now); return typeof r === 'string' ? bad(r) : ok(`Node "${r.label}" is in ${LAYER_LABEL[layer]}. The user sees it and can edit it.`, [r.id]); }
   if (tool === 'schema_add_edge') { const r = addEdge(s, { from: String(a.from ?? ''), to: String(a.to ?? ''), label: str('label'), layer, by: who }, now); return typeof r === 'string' ? bad(r) : ok(`Link added in ${LAYER_LABEL[layer]}.`, [r.from, r.to], [r.id]); }
   return bad(`unknown tool: ${tool}`);
 }

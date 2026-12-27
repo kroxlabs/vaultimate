@@ -3,6 +3,8 @@ import { miniMd, specFiles, visibleRows, type Entry, type GitInfo, type TreeData
 import { graphSvg, lanes, color, ROW_H, type GNode } from './ideGraph';
 import type { Kind } from './diagram';
 import { GROUPS, scan, scanFiles, structureText, type Group, type Item } from './ideScan';
+import { mapFiles, type Source } from './codeMap';
+import { MapCtl } from './mapCtl';
 import { covers, type Claim } from './claims';
 import { STATUS_LABEL, type Task } from './project';
 import type { Wt } from './worktrees';
@@ -14,7 +16,7 @@ export interface Call { t: number; tool: string; client: string; error: boolean;
 export interface Live { calls: Call[]; tasks: Task[]; claims: Claim[]; /** Ce que chaque IA fait en ce moment. */ jobs?: { who: string; title: string; progress: number }[] }
 interface Branch { name: string; remote: boolean; current: boolean; when: string; author: string; subject: string; ahead: number; behind: number }
 interface Branches { base: string; branches: Branch[]; log: GNode[] }
-type Tab = 'structure' | 'spec' | 'branches' | 'agents';
+type Tab = 'carte' | 'structure' | 'spec' | 'branches' | 'agents';
 interface Doc {
   root: string; disk: boolean; tab: Tab; tree: TreeData | null; open: Set<string>; filter: string;
   items: Item[] | null; scanning: Promise<void> | null; group: Group | ''; search: string;
@@ -32,7 +34,7 @@ const SCHEMAS: [Kind, string, string][] = [
   ['fonctionnel', 'UML · cas d’usage', 'Depuis tes notes « En tant que… je veux… »'],
   ['features', 'Fonctionnalités', 'Depuis les titres et listes de tes notes'],
 ];
-const TABS: [Tab, string][] = [['structure', 'Structure'], ['spec', 'Spec'], ['branches', 'Branches'], ['agents', 'Agents']];
+const TABS: [Tab, string][] = [['carte', 'Carte'], ['structure', 'Structure'], ['spec', 'Spec'], ['branches', 'Branches'], ['agents', 'Agents']];
 const ONLINE = 120000;
 const agentOf = (client: string): string => (client.trim().split(/\s+/)[0] || 'agent').slice(0, 40);
 const ago = (t: number): string => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'à l’instant' : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`; };
@@ -49,6 +51,8 @@ export class IdeScreen {
   edits: (root: string) => CodeEdit[] = () => [];
   test: (agent: string) => Promise<Tested> = () => Promise.reject(new Error('indisponible'));
   readonly element = document.createElement('div');
+  /** La carte du code : la même à l'écran et pour les IA. */
+  readonly map: MapCtl;
   private docs = new Map<string, Doc>();
   private doc: Doc | null = null;
   private timer = 0;
@@ -56,6 +60,7 @@ export class IdeScreen {
   private seen = 0;
 
   constructor(private invoke: Invoke | undefined) {
+    this.map = new MapCtl(invoke);
     this.element.className = 'ide';
     this.element.addEventListener('click', (e) => this.onClick(e));
     this.element.addEventListener('input', (e) => { const t = e.target as HTMLTextAreaElement; if (t.id === 'ide-fix-t' && this.doc?.review) this.doc.review.words = t.value; });
@@ -72,13 +77,15 @@ export class IdeScreen {
 
   private open(root: string, disk: boolean, live: () => Live): Doc {
     let d = this.docs.get(root);
-    if (!d) { d = { root, disk, tab: 'structure', tree: null, open: new Set(), filter: '', items: null, scanning: null, group: '', search: '', specPath: '', specText: '', git: null, branches: null, gitError: '', wts: [], review: null, testLine: '', file: null, error: '', loading: null, live, drawn: '' }; this.docs.set(root, d); }
+    if (!d) { d = { root, disk, tab: 'carte', tree: null, open: new Set(), filter: '', items: null, scanning: null, group: '', search: '', specPath: '', specText: '', git: null, branches: null, gitError: '', wts: [], review: null, testLine: '', file: null, error: '', loading: null, live, drawn: '' }; this.docs.set(root, d); }
     d.live = live;
     return d;
   }
   /** Ouvre directement la relecture d'une IA (depuis un plan terminé). */
   private wanted = '';
   review(agent: string): void { this.wanted = agent; }
+  /** Montre la carte à la prochaine visite de l'écran. */
+  openMap(root: string): void { const d = this.docs.get(root); if (d) { d.tab = 'carte'; d.file = null; d.review = null; if (this.doc === d) this.draw(); } }
   mount(slot: HTMLElement, root: string, disk: boolean, live: () => Live): void {
     const changed = this.doc?.root !== root;
     const d = this.open(root, disk, live);
@@ -118,14 +125,22 @@ export class IdeScreen {
   }
   private analyse(d: Doc): Promise<void> {
     if (!d.scanning) d.scanning = (async () => {
-      const paths = scanFiles(d.tree?.entries ?? []);
-      const files: { path: string; text: string }[] = [];
-      for (let i = 0; i < paths.length; i += 20) {
-        await Promise.all(paths.slice(i, i + 20).map(async (path) => { try { files.push({ path, text: (await this.invoke!('dev_read', { root: d.root, path })) as string }); } catch { /* fichier ignoré */ } }));
-      }
-      d.items = scan(files);
+      const entries = d.tree?.entries ?? [], wanted = new Set(scanFiles(entries)), paths = [...new Set([...wanted, ...mapFiles(entries)])].sort(), files = await this.read(d.root, paths);
+      await this.map.load(d.root, d.root.split(/[\\/]/).filter(Boolean).pop() ?? 'Projet', files);
+      d.items = scan(files.filter((f): f is { path: string; text: string } => f.text !== null && wanted.has(f.path)));
     })();
     return d.scanning;
+  }
+  /** Les textes du projet, par paquets ; un fichier secret, illisible ou trop gros revient vide. */
+  private async read(root: string, paths: string[]): Promise<Source[]> {
+    const out: Source[] = [];
+    for (let i = 0; i < paths.length; i += 200) {
+      const part = paths.slice(i, i + 200); let got: (string | null)[] | null = null;
+      try { got = (await this.invoke!('dev_sources', { root, paths: part })) as (string | null)[]; } catch { /* un par un */ }
+      if (!Array.isArray(got) || got.length !== part.length) got = await Promise.all(part.map(async (path) => { try { return (await this.invoke!('dev_read', { root, path })) as string; } catch { return null; } }));
+      part.forEach((path, k) => out.push({ path, text: typeof got![k] === 'string' ? got![k]! : null }));
+    }
+    return out;
   }
   /** Pour la « Vue d'ensemble » : la structure et l'historique, lus à neuf. */
   async snapshot(root: string, disk: boolean, live: () => Live): Promise<{ items: Item[]; git: GitInfo | null; error: string }> {
@@ -137,7 +152,7 @@ export class IdeScreen {
     return { items: d.items ?? [], git: d.git, error: d.error };
   }
   /** Pour un agent (MCP) : la structure du projet. */
-  async structure(root: string, disk: boolean, live: () => Live): Promise<{ text: string; isError: boolean }> {
+  async structure(root: string, disk: boolean, live: () => Live, ask: { at?: unknown; list?: unknown } = {}): Promise<{ text: string; isError: boolean }> {
     if (!disk || !this.invoke) return { text: 'This workspace is not a folder on disk.', isError: true };
     const d = this.open(root, disk, live);
     d.scanning = null;
@@ -145,7 +160,8 @@ export class IdeScreen {
     if (d.error) return { text: d.error, isError: true };
     await this.analyse(d);
     if (this.doc === d && this.element.isConnected) this.draw();
-    return { text: structureText(d.items ?? []), isError: false };
+    if (typeof ask.list === 'string' && ask.list) { const g = GROUPS.find(([x]) => x === ask.list); return g ? { text: structureText((d.items ?? []).filter((i) => i.group === ask.list)), isError: false } : { text: `list must be one of: ${GROUPS.map(([x]) => x).join(', ')}.`, isError: true }; }
+    return this.map.text(root, typeof ask.at === 'string' ? ask.at : '');
   }
   private async openFile(path: string, line = 1): Promise<void> {
     const d = this.doc!;
@@ -186,14 +202,15 @@ export class IdeScreen {
     const scroll = this.element.querySelector('.ide-body')?.scrollTop ?? 0, treeScroll = this.element.querySelector('.ide-tree')?.scrollTop ?? 0;
     const focus = (document.activeElement as HTMLElement | null)?.dataset?.ideInput;
     const online = this.agents(d).filter((a) => Date.now() - a.last < ONLINE).length;
-    const count: Record<Tab, string> = { structure: d.items ? String(d.items.length) : '', spec: '', branches: d.branches ? String(d.branches.branches.length) : '', agents: online ? `● ${online}` : '' };
+    const count: Record<Tab, string> = { carte: '', structure: d.items ? String(d.items.length) : '', spec: '', branches: d.branches ? String(d.branches.branches.length) : '', agents: online ? `● ${online}` : '' };
     const st = d.git?.status;
     this.element.innerHTML = `
       <div class="ide-side"><input data-ide-input="filter" value="${esc(d.filter)}" placeholder="Chercher un fichier…" aria-label="Chercher un fichier"><div class="ide-tree">${this.tree(d)}</div></div>
       <div class="ide-top" role="tablist">${TABS.map(([t, label]) => `<button role="tab" data-ide="tab" data-arg="${t}" aria-selected="${t === d.tab && !d.file && !d.review}">${label}${count[t] ? ` <i>${count[t]}</i>` : ''}</button>`).join('')}
         <span class="ide-grow"></span>${st ? `<span class="ide-branch" title="Branche actuelle">⎇ <b>${esc(st.branch)}</b>${st.changed.length ? ` · ${st.changed.length} modifié${st.changed.length > 1 ? 's' : ''}` : ' · à jour'}${st.ahead ? ` · ${st.ahead} à envoyer` : ''}${st.behind ? ` · ${st.behind} à recevoir` : ''}</span>` : ''}
         <button data-ide="reload" title="Relire le projet" aria-label="Relire le projet">↻</button></div>
-      <div class="ide-body">${d.file ? this.fileView(d.file) : d.review ? this.reviewView(d, d.review) : d.tab === 'structure' ? this.structureView(d) : d.tab === 'spec' ? this.specView(d) : d.tab === 'branches' ? this.branchesView(d) : this.agentsView(d)}</div>`;
+      <div class="ide-body">${d.file ? this.fileView(d.file) : d.review ? this.reviewView(d, d.review) : d.tab === 'carte' ? (d.items ? '<div class="cm-slot"></div>' : '<p class="ide-note">Lecture du code pour dessiner la carte…</p>') : d.tab === 'structure' ? this.structureView(d) : d.tab === 'spec' ? this.specView(d) : d.tab === 'branches' ? this.branchesView(d) : this.agentsView(d)}</div>`;
+    { const slot = this.element.querySelector<HTMLElement>('.cm-slot'); if (slot) this.map.mount(slot, d.root); }
     const body = this.element.querySelector('.ide-body'), tree = this.element.querySelector('.ide-tree');
     if (body) body.scrollTop = scroll; if (tree) tree.scrollTop = treeScroll;
     if (focus) { const i = this.element.querySelector<HTMLInputElement>(`[data-ide-input="${focus}"]`); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
@@ -218,7 +235,7 @@ export class IdeScreen {
       + (total > rows.length ? `<p class="ide-note">${total - rows.length} de plus : affine la recherche.</p>` : '');
   }
   private fileView(f: NonNullable<Doc['file']>): string {
-    const head = `<div class="ide-filehead"><button data-ide="close">← Retour</button><b>${esc(f.path)}</b><span>lecture seule</span><button data-ide="copy" data-arg="${esc(f.path)}">Copier le chemin</button></div>`;
+    const head = `<div class="ide-filehead"><button data-ide="close">← Retour</button><b>${esc(f.path)}</b><span>lecture seule</span><button data-ide="onmap" data-arg="${esc(f.path)}">Voir sur la carte</button><button data-ide="copy" data-arg="${esc(f.path)}">Copier le chemin</button></div>`;
     if (f.error) return `${head}<p class="ide-note">${esc(f.error)}</p>`;
     if (!f.text) return `${head}<p class="ide-note">Lecture…</p>`;
     const lines = f.text.replace(/\r/g, '').split('\n').slice(0, 3000);
@@ -330,6 +347,7 @@ export class IdeScreen {
     else if (act === 'test' || act === 'merge') void this.reviewAct(d, act);
     else if (act === 'dir') { if (d.open.has(arg)) d.open.delete(arg); else d.open.add(arg); this.draw(); }
     else if (act === 'file') { if (d.tree?.entries.some((x) => x.p === arg && !x.d)) void this.openFile(arg, Number(b.dataset.line ?? 1)); }
+    else if (act === 'onmap') { if (this.map.show(d.root, arg)) { d.tab = 'carte'; d.file = null; } this.draw(); }
     else if (act === 'close') { d.file = null; this.draw(); }
     else if (act === 'copy') void navigator.clipboard?.writeText(arg).then(() => { b.textContent = 'Copié ✓'; });
     else if (act === 'diagram') this.onDiagram?.(arg as Kind);

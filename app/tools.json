@@ -627,6 +627,10 @@
      ],
      "description": "etat = current state, objectif = target, flux = operational flows"
     },
+    "inside": {
+     "type": "string",
+     "description": "box to open (name or id). A box can hold its own sub-map; large maps list one level at a time"
+    },
     "space": {
      "type": "string",
      "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
@@ -671,6 +675,10 @@
     "order": {
      "type": "number",
      "description": "position in time (sequence)"
+    },
+    "inside": {
+     "type": "string",
+     "description": "box that holds it (name, id or \"Box > Box\"). Keep 5 to 12 boxes per level: put details inside boxes instead of one crowded map"
     },
     "space": {
      "type": "string",
@@ -838,6 +846,10 @@
     "order": {
      "type": "number",
      "description": "position in time (sequence)"
+    },
+    "inside": {
+     "type": "string",
+     "description": "move it into this box; empty = first level"
     },
     "space": {
      "type": "string",
@@ -1016,7 +1028,7 @@
  },
  {
   "name": "element_list",
-  "description": "List the Studio element library, SORTED: grouped by type (texte, animation, transition, verre, son) then by category, with each element's origin (livre = shipped, humain, agent, importe) and tags. Filter by type, tag, origin or free text. Elements are DATA: use one with video_edit {op:'add', el:'<name or id>'}, or ignore the library and write free blocks.",
+  "description": "List the Studio element library, SORTED: grouped by type (texte, animation, transition, verre, son) then by category, with each element's origin (livre = shipped, humain, agent, importe) and tags. Filter by type, tag, origin or free text. Elements are DATA: use one with video_edit {op:'add', el:'<name or id>'}; create one with element_save.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1085,23 +1097,38 @@
  },
  {
   "name": "element_save",
-  "description": "Propose a new element (JSON format v1, validated) or update one of yours, by name. It never replaces an element of the user, of another agent or a shipped one; the user sees it marked as yours and alone can delete it. Sober DA only (no bounce, pulse, flash, shake, glitch, whoosh): cubic-bezier values stay within 0..1. Fonts must be loaded (Inter, DM Mono, Bricolage Grotesque, or those in Studio/marque/polices): nothing is downloaded. element: {name, type: texte|animation|transition|verre|son, category, tags[], license?, source?, spec}. spec texte: {font:{family,weight}, size, color, bg, lineHeight, letterSpacing, y?, enter?:{kind: flou-mot|flou|monte|fondu, blur, rise, dur, stagger, curve:[x1,y1,x2,y2]}}. spec animation = the enter object. spec transition: {kind:'flou', radius, dur, curve}. spec verre: {radius, blur, fill:'#RRGGBBAA', border:{color,width}, shadow:{blur,y,color}, label:{font,size,color}}. spec son: {src, volume, fadeIn, fadeOut}.",
+  "description": "Create a reusable ELEMENT (animated text, glass label, transition) or update yours. Do it when no element of video_list fits, or a look comes back: base:'<closest element>' + changes, or from:{video, tag} = a block you styled. changes, text: size, color, bg, y, font, weight, enter (rideau|flou-mot|lignes|compteur|flou|monte|fondu), speed and stagger (s), blur, rise, mark (trait|bloc) and markColor for the [[words]]; transition: kind (flou|fondu|noir|glisse), speed, radius; glass: radius, blur, fill, size, color. Sober curves only. The user sees it as yours and alone deletes it.",
   "inputSchema": {
    "type": "object",
    "properties": {
+    "name": {
+     "type": "string"
+    },
+    "base": {
+     "type": "string"
+    },
+    "from": {
+     "type": "object"
+    },
+    "changes": {
+     "type": "object"
+    },
+    "use": {
+     "type": "string",
+     "description": "when to use it"
+    },
+    "sample": {
+     "type": "string"
+    },
     "element": {
      "type": "object",
-     "description": "The element, see the tool description."
+     "description": "or the full JSON, as element_read gives it"
     },
     "space": {
-     "type": "string",
-     "description": "Name of the workspace to use (see list_spaces). Default: the one open in the app."
+     "type": "string"
     }
    },
-   "additionalProperties": false,
-   "required": [
-    "element"
-   ]
+   "additionalProperties": false
   },
   "annotations": {
    "title": "element save",
@@ -2549,7 +2576,7 @@
  },
  {
   "name": "video_list",
-  "description": "List the user's videos, the media files of the Studio folder (at any depth: medias, sons, rendus, projets...), the templates, the camera motions and the transitions available. The media list is never cut silently: it states the real total, the count per folder, and how to filter or page (dir, type, q, offset, limit).",
+  "description": "List the user's videos (folder, state, and LAST DROPPED: the one meant by \"the video I just dropped\"; every video tool takes id \"last\" for it), the media files of the Studio folder (at any depth: medias, sons, rendus, projets...), the templates, the camera motions and the transitions available. The media list is never cut silently: it states the real total, the count per folder, and how to filter or page (dir, type, q, offset, limit).",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2606,7 +2633,7 @@
  },
  {
   "name": "video_edit",
-  "description": "Create or change a video. Applied immediately; the user can undo. With {id, operations} it changes a video; without id it creates one from {name, format: vertical|paysage|carre|portrait, model: vide|reel|demo|annonce|avant-apres|liste|avis or the name of a user template (see video_list), images: [paths] to start from pictures linked with motions and transitions, operations}. Operations, in order, all or nothing: {op:'add', track:'video'|'texte'|'son', tag?, after?, src?, fill? (solid background '#rrggbb' when no src), text?, style? (titre|accroche|soustitre|bandeau|bouton), start?, dur?, in?, out? (none|fade|slide-up|slide-down|slide-left|slide-right; `in` also accepts zoom (the text settles from 125% to 100% in 0.6 s with a fade, no bounce: the most premium-looking entrance for titles; as `out` it grows to 112% while fading) and pop: the text bursts out from its centre with a small bounce in 0.3 s, ideal on a beat or with a sfx_make pop; as `out`, pop acts as fade)}; {op:'update', tag, set:{text, style, color, bg, y 0..1, size 0.02..0.3, in, out, start, dur, from, speed, volume, fill, src, tag, motion, transition, fit}}; {op:'delete', tag}; {op:'duplicate', tag}; {op:'split', tag, at (seconds)}; {op:'move', tag, start} for text and sound, {op:'move', tag, before|after} for video blocks. {op:'cut', from, to} removes that passage from the whole video; {op:'resolve', tag} clears a passage the user marked to rework, once you have handled it; {op:'film', beat:{bpm, first, every?}|null} sets the film's TEMPO (bpm from audio_tempo; first = a film time where a beat falls; every = an effect every 1, 2, 4 or 8 beats) that the shots' fx follow; {op:'film', duck:true|false} (alone or with beat) makes music and added sounds (track son) go DOWN automatically while the shots' own sound (a voice) speaks, and come back after, instead of balancing volumes by hand. Video blocks (add or update) also take: motion, the camera move on the shot, either a library name (zoom-avant, zoom-arriere, pano-gauche, pano-droite, pano-haut, pano-bas, impact, bascule, respiration, aucun) or YOUR OWN keyframes [{t 0..1, zoom 1..5, x -1..1, y -1..1, rot -45..45}] (8 at most, eased between them); transition, how the shot arrives from the previous one: a name (fade, dissolve, fadeblack, fadewhite, slideleft, slideright, slideup, slidedown, wipeleft, smoothleft, circleopen, circleclose, zoomin, pixelize, radial, '' = hard cut) or {name, dur 0.1..2}; fit: contain|cover; fx, EFFECTS ON THE BEAT of the shot, a list of pulse (slight zoom punch), flash (light flash), shake (jolt), up to 3, following the film's beat (set it first with op film beat; without it they are ignored and video_read warns); grade, the COLOR LOOK of the shot: a name (neutre, chaud, froid, cinema, vif, delave, noir-blanc, contraste, doux, tiktok) or your own settings {preset?, brightness -0.4..0.4, contrast 0.5..1.8, saturation 0..2.5, gamma 0.6..1.6, warmth -1..1 (negative = cold), vignette 0..1, grain 0..1, sharpen 0..1, curve [[in,out],…] 2 to 9 points between 0 and 1 (tone curve, e.g. [[0,0],[0.5,0.62],[1,1]] lifts the midtones)}; give the same grade to every shot for a coherent film, check with video_view (the real render shows it). Use the library or invent your own movements, as you see fit. Video blocks play one after another; times are in seconds. Pass touches (the tags you mean to change) to guarantee nothing else moves. Passages the user highlighted: {op:'reply', tag, text} leaves a suggestion under the passage; {op:'resolve', tag} removes it once handled. LIBRARY ELEMENTS: add {el:'<element name or id>'} to an add or to update.set to apply an element of the library (see element_list): it becomes NORMAL blocks on the tracks (text, video, sound) that keep the link `el`; you and the user can still update, move, replace (set.el) or delete each block, and the user can undo. set.el:'' detaches. Never flattened into one clip. NATIVE RENDER (the Studio draws and mixes it itself, preview and export): text blocks take words:[{w, t}] (film seconds when each word starts, for an element with the word-by-word blur entry; without it the words are spread evenly; video_captions fills it), the font, weight, line height and letter spacing come from the element. Video/image blocks take crop:{x,y,w,h} (parts 0..1 of the media kept) and transition 'flou' (blur transition) with tradius (px at 1080) and tcurve (a name doux|lineaire|entree|sortie|entree-sortie or 'cubic-bezier(a,b,c,d)'); each motion keyframe takes ease (same names); an element of type verre on the video track makes a glass window. {op:'film', loudness: true|-14|{lufs, peak}|null} normalises the export to a loudness target (default -14 LUFS, true peak -1 dBTP, two passes); {op:'film', ducking:{voice:<tag of a sound block>, depth dB (9), attack s (0.05), release s (0.5), lift dB in silences (0)}|null} lowers the other sounds under that voice. A sound added without dur lasts as long as its file. Video blocks also take lut: a .cube colour table of the Studio folder (cinematic look, applied after the grade) and lutmix 0..1: how strongly (1 = full, 0.5 = half-way between the original and the look, a good start for a subtle grade); fxamount 0.2..2: strength of that shot's beat effects (1 = default); duckdepth 0..30: dB the music drops under the voice during that shot (0 = it does not drop; without it the film's depth applies); {op:'shots', model:'objet.glb', common:{...shared 3D settings}, shots:[{dur, az, tilt, dist, push, fov, mat, ...}, ...]} builds a whole SCENE PLAN in one call: one 3D block per camera shot of the same model, laid end to end (a cut between each), tagged shot1, shot2... (tag:'name' changes the prefix, start:seconds moves the first one); a shot's own settings replace the common ones; then adjust any shot with update, put a plain colour or video block under them as the background, and add the soundtrack. {op:'snap', tag} puts a shot's cut, or the start of a text or sound block, on the nearest beat of the film (needs film.beat); clean 0..1: cleans the voice of that shot (rumble cut, hiss reduced, level evened out), 0.5 is a good start; also grade.stabilize 0..1 (steadies a shaky shot, crops slightly), grade.mblur 0..1 (motion blur on camera moves) and grade.smooth 0..1 (smooth slow motion on a slowed shot: slow to render). TEXT-track blocks can also be a 3D SCENE: add {track:'texte', model:'objet.glb' (glb, gltf, obj, stl or fbx of the Studio folder), spin (degrees per second, default 40, negative = other way), tilt (camera elevation in degrees, default 15), dist (framing distance, 0.5..4, default 1), push (camera moves closer when negative, away when positive, as a share of the distance over the block, -0.6..1, e.g. -0.3 = slow push-in), anim (speed of the animation embedded in the file, if it has one: 1 = normal, default off), az (starting camera angle around the model in degrees, default 30: use it to give each shot its own side), fov (lens in degrees, default 35: 15 = telephoto, 60..90 = wide angle), full (true: the 3D scene fills the WHOLE frame of the film instead of a square, so a backdrop covers the picture), stage (a shared SET for the shots: {floor:'#rrggbb', gloss 0..1 = how mirror-like the floor is, backdrop:'#rrggbb'}; the floor fades into the backdrop at the horizon; put the same stage and full:true in the common settings of a 'shots' op so every shot of the scene shares one set; null removes it), hdri (a .hdr lighting map of the Studio folder, 64 px wide or more: the lighting and the reflections come from it; set it to null to go back to the studio lighting), mat (a material put over the file's own: {map:'textures/peau.png' = an image (png, jpg, webp) of the Studio folder wrapped on the model, tint:'#rrggbb', metal 0..1, rough 0..1, clear 0..1 = glossy varnish with sharp reflections, emissive:'#rrggbb', glow 0..3}; set it to null to go back to the file's material; e.g. gold = {tint:'#d4af37', metal:1, rough:0.25}, glossy red paint = {tint:'#c01818', metal:0, rough:0.3, clear:1}), envspin (degrees per second: the reflections slide over the model, which makes a metallic or glossy model come alive; needs env), light (soft default, studio, dramatic), env (0..2: studio ambient lighting, realistic reflections and softer shading, 1 is a good start for glossy or metallic models; default off = simple lighting), ground (true: the model stands on an invisible floor and casts a soft shadow; use with tilt 10..25 so the shadow shows), x, y (centre 0..1), scale (width share of the film), opacity, drift, in, out, start, dur}: the model turns on itself for the length of the block; the export renders it frame by frame (20 s at most). Its provenance is needed like any media. TEXT-track blocks can also be IMAGE LAYERS: add {track:'texte', img:'cutout.png', x 0..1, y 0..1 (centre), scale (width share of the film), opacity, drift:{x,y} (drift over the whole block, share of the frame), in, out, start, dur}.",
+  "description": "Create or change a video. Applied immediately; the user can undo. With {id, operations} it changes a video; without id it creates one from {name, format: vertical|paysage|carre|portrait, model: vide|reel|demo|annonce|avant-apres|liste|avis or the name of a user template (see video_list), images: [paths] to start from pictures linked with motions and transitions, operations}. Operations, in order, all or nothing: {op:'add', track:'video'|'texte'|'son', tag?, after?, src?, fill? (solid background '#rrggbb' when no src), text?, style? (titre|accroche|soustitre|bandeau|bouton), start?, dur?, in?, out? (none|fade|slide-up|slide-down|slide-left|slide-right; `in` also accepts zoom (the text settles from 125% to 100% in 0.6 s with a fade, no bounce: the most premium-looking entrance for titles; as `out` it grows to 112% while fading) and pop: the text bursts out from its centre with a small bounce in 0.3 s, ideal on a beat or with a sfx_make pop; as `out`, pop acts as fade)}; {op:'update', tag, set:{text, style, color, bg, y 0..1, size 0.02..0.3, in, out, start, dur, from, speed, volume, fill, src, tag, motion, transition, fit}}; {op:'delete', tag}; {op:'duplicate', tag}; {op:'split', tag, at (seconds)}; {op:'move', tag, start} for text and sound, {op:'move', tag, before|after} for video blocks. {op:'cut', from, to} removes that passage from the whole video; {op:'resolve', tag} clears a passage the user marked to rework, once you have handled it; {op:'film', beat:{bpm, first, every?}|null} sets the film's TEMPO (bpm from audio_tempo; first = a film time where a beat falls; every = an effect every 1, 2, 4 or 8 beats) that the shots' fx follow; {op:'film', duck:true|false} (alone or with beat) makes music and added sounds (track son) go DOWN automatically while the shots' own sound (a voice) speaks, and come back after, instead of balancing volumes by hand. Video blocks (add or update) also take: motion, the camera move on the shot, either a library name (zoom-avant, zoom-arriere, pano-gauche, pano-droite, pano-haut, pano-bas, impact, bascule, respiration, aucun) or YOUR OWN keyframes [{t 0..1, zoom 1..5, x -1..1, y -1..1, rot -45..45}] (8 at most, eased between them); transition, how the shot arrives from the previous one: a name (fade, dissolve, fadeblack, fadewhite, slideleft, slideright, slideup, slidedown, wipeleft, smoothleft, circleopen, circleclose, zoomin, pixelize, radial, '' = hard cut) or {name, dur 0.1..2}; fit: contain|cover; fx, EFFECTS ON THE BEAT of the shot, a list of pulse (slight zoom punch), flash (light flash), shake (jolt), up to 3, following the film's beat (set it first with op film beat; without it they are ignored and video_read warns); grade, the COLOR LOOK of the shot: a name (neutre, chaud, froid, cinema, vif, delave, noir-blanc, contraste, doux, tiktok) or your own settings {preset?, brightness -0.4..0.4, contrast 0.5..1.8, saturation 0..2.5, gamma 0.6..1.6, warmth -1..1 (negative = cold), vignette 0..1, grain 0..1, sharpen 0..1, curve [[in,out],…] 2 to 9 points between 0 and 1 (tone curve, e.g. [[0,0],[0.5,0.62],[1,1]] lifts the midtones)}; give the same grade to every shot for a coherent film, check with video_view (the real render shows it). Use the library or invent your own movements, as you see fit. Video blocks play one after another; times are in seconds. Pass touches (the tags you mean to change) to guarantee nothing else moves. Passages the user highlighted: {op:'reply', tag, text} leaves a suggestion under the passage; {op:'resolve', tag} removes it once handled. ELEMENTS FIRST: add {el:'<name>'} (list in video_list) to an add or update.set: animated and on brand, better than a free text styled by hand; the blocks stay editable, set.el:'' detaches. [[word]] in a text is highlighted. NATIVE RENDER (the Studio draws and mixes it itself, preview and export): text blocks take words:[{w, t}] (film seconds when each word starts, for an element with the word-by-word blur entry; without it the words are spread evenly; video_captions fills it), the font, weight, line height and letter spacing come from the element. Video/image blocks take crop:{x,y,w,h} (parts 0..1 of the media kept) and transition 'flou' (blur transition) with tradius (px at 1080) and tcurve (a name doux|lineaire|entree|sortie|entree-sortie or 'cubic-bezier(a,b,c,d)'); each motion keyframe takes ease (same names); an element of type verre on the video track makes a glass window. {op:'film', loudness: true|-14|{lufs, peak}|null} normalises the export to a loudness target (default -14 LUFS, true peak -1 dBTP, two passes); {op:'film', ducking:{voice:<tag of a sound block>, depth dB (9), attack s (0.05), release s (0.5), lift dB in silences (0)}|null} lowers the other sounds under that voice. A sound added without dur lasts as long as its file. Video blocks also take lut: a .cube colour table of the Studio folder (cinematic look, applied after the grade) and lutmix 0..1: how strongly (1 = full, 0.5 = half-way between the original and the look, a good start for a subtle grade); fxamount 0.2..2: strength of that shot's beat effects (1 = default); duckdepth 0..30: dB the music drops under the voice during that shot (0 = it does not drop; without it the film's depth applies); {op:'shots', model:'objet.glb', common:{...shared 3D settings}, shots:[{dur, az, tilt, dist, push, fov, mat, ...}, ...]} builds a whole SCENE PLAN in one call: one 3D block per camera shot of the same model, laid end to end (a cut between each), tagged shot1, shot2... (tag:'name' changes the prefix, start:seconds moves the first one); a shot's own settings replace the common ones; then adjust any shot with update, put a plain colour or video block under them as the background, and add the soundtrack. {op:'snap', tag} puts a shot's cut, or the start of a text or sound block, on the nearest beat of the film (needs film.beat); clean 0..1: cleans the voice of that shot (rumble cut, hiss reduced, level evened out), 0.5 is a good start; also grade.stabilize 0..1 (steadies a shaky shot, crops slightly), grade.mblur 0..1 (motion blur on camera moves) and grade.smooth 0..1 (smooth slow motion on a slowed shot: slow to render). TEXT-track blocks can also be a 3D SCENE: add {track:'texte', model:'objet.glb' (glb, gltf, obj, stl or fbx of the Studio folder), spin (degrees per second, default 40, negative = other way), tilt (camera elevation in degrees, default 15), dist (framing distance, 0.5..4, default 1), push (camera moves closer when negative, away when positive, as a share of the distance over the block, -0.6..1, e.g. -0.3 = slow push-in), anim (speed of the animation embedded in the file, if it has one: 1 = normal, default off), az (starting camera angle around the model in degrees, default 30: use it to give each shot its own side), fov (lens in degrees, default 35: 15 = telephoto, 60..90 = wide angle), full (true: the 3D scene fills the WHOLE frame of the film instead of a square, so a backdrop covers the picture), stage (a shared SET for the shots: {floor:'#rrggbb', gloss 0..1 = how mirror-like the floor is, backdrop:'#rrggbb'}; the floor fades into the backdrop at the horizon; put the same stage and full:true in the common settings of a 'shots' op so every shot of the scene shares one set; null removes it), hdri (a .hdr lighting map of the Studio folder, 64 px wide or more: the lighting and the reflections come from it; set it to null to go back to the studio lighting), mat (a material put over the file's own: {map:'textures/peau.png' = an image (png, jpg, webp) of the Studio folder wrapped on the model, tint:'#rrggbb', metal 0..1, rough 0..1, clear 0..1 = glossy varnish with sharp reflections, emissive:'#rrggbb', glow 0..3}; set it to null to go back to the file's material; e.g. gold = {tint:'#d4af37', metal:1, rough:0.25}, glossy red paint = {tint:'#c01818', metal:0, rough:0.3, clear:1}), envspin (degrees per second: the reflections slide over the model, which makes a metallic or glossy model come alive; needs env), light (soft default, studio, dramatic), env (0..2: studio ambient lighting, realistic reflections and softer shading, 1 is a good start for glossy or metallic models; default off = simple lighting), ground (true: the model stands on an invisible floor and casts a soft shadow; use with tilt 10..25 so the shadow shows), x, y (centre 0..1), scale (width share of the film), opacity, drift, in, out, start, dur}: the model turns on itself for the length of the block; the export renders it frame by frame (20 s at most). Its provenance is needed like any media. TEXT-track blocks can also be IMAGE LAYERS: add {track:'texte', img:'cutout.png', x 0..1, y 0..1 (centre), scale (width share of the film), opacity, drift:{x,y} (drift over the whole block, share of the frame), in, out, start, dur}.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -2713,13 +2740,29 @@
  },
  {
   "name": "project_structure",
-  "description": "The structure of the user's project read from its code: pages, API endpoints, database tables, app commands, components and scripts, each with its file and line. Read it before exploring the code.",
+  "description": "Map of the project read from its code, one short layer at a time: parts, modules, files, contents, with real links (file:line) and the files to read first. Start here before exploring code, then go down with `at`.",
   "inputSchema": {
    "type": "object",
    "properties": {
+    "at": {
+     "type": "string",
+     "description": "Box to open: id in brackets, or a folder or file path. Default: whole project."
+    },
+    "list": {
+     "type": "string",
+     "enum": [
+      "pages",
+      "api",
+      "tables",
+      "commands",
+      "components",
+      "scripts"
+     ],
+     "description": "Instead of the map: every item of one family, with file and line."
+    },
     "space": {
      "type": "string",
-     "description": "Name of the workspace (see list_spaces), or 'all'. Default: the unified vault, which merges every open space in one (paths start with the space name)."
+     "description": "Workspace (see list_spaces). Default: the open one."
     }
    }
   }
@@ -3483,7 +3526,7 @@
  },
  {
   "name": "video_captions",
-  "description": "SUBTITLES for a film. You transcribe (Vaultimate does not): give words [{\"w\":\"bonjour\",\"t\":0.4,\"end\":0.8},…] (seconds in the film; end optional), or text + from + to to spread the words evenly. The Studio builds the caption blocks (tag 'sub', 'sub-2'…; track texte). mode 'phrase' (default) groups per words (1–6, default 3), cutting at strong punctuation and pauses over 0.6 s; mode 'mot' shows ONE word at a time in capitals (TikTok punch); mode 'karaoke' shows the whole caption (per ≤5 words) with the word being spoken HIGHLIGHTED (one block per word; hl = highlight color, default yellow). Text blocks can also use [[word]] by hand to highlight a word. style: soustitre (default), titre, accroche, bandeau, bouton; optional y (0 top–1 bottom), color, bg, size. If captions already exist, pass replace=true to redo them. At most 800 words per call and 120 text blocks per film. A version is saved before the change and the user can undo. Check with video_sheet / video_view (reading speed with video_measures). Optional el: a text/glass/animation element of the library applied to every caption block (each stays a normal editable block).",
+  "description": "SUBTITLES for a film. With only {id}, the film is transcribed here, as it is cut now. Or give words [{\"w\":\"bonjour\",\"t\":0.4,\"end\":0.8},…] (seconds in the film; end optional), or text + from + to to spread the words evenly. The Studio builds the caption blocks (tag 'sub', 'sub-2'…; track texte). mode 'phrase' (default) groups per words (1–6, default 3), cutting at strong punctuation and pauses over 0.6 s; mode 'mot' shows ONE word at a time in capitals (TikTok punch); mode 'karaoke' shows the whole caption (per ≤5 words) with the word being spoken HIGHLIGHTED (one block per word; hl = highlight color, default yellow). Text blocks can also use [[word]] by hand to highlight a word. style: soustitre (default), titre, accroche, bandeau, bouton; optional y (0 top–1 bottom), color, bg, size. If captions already exist, pass replace=true to redo them. At most 800 words per call. A version is saved before the change and the user can undo. Check with video_sheet / video_view (reading speed with video_measures). Optional el: a text/glass/animation element of the library applied to every caption block (each stays a normal editable block).",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -3679,13 +3722,36 @@
  },
  {
   "name": "video_derush",
-  "description": "DERUSH a clip of a film: removes dead air, retakes and filler words, each cut with its reason. Silences (and, for a screen capture, frozen picture + silence) are measured here with ffmpeg; retakes and fillers need a transcript that YOU provide (transcribe the excerpt of audio_inspect with excerpt:true) as \"segments\" [{start,end,text}] and optionally \"words\" [{start,end,text}], in seconds of the SOURCE file. Without apply:true nothing changes: you get the plan (what would go, why, how much time). Show it to the human, then call again with apply:true: the film is versioned, the cuts go through video_edit, and the human can undo. Pauses shorter than max_pause are kept (breathing), a margin of speech is always kept, the last take of a repeated sentence is kept. Run video_check/video_view afterwards to verify no word is cut and no jump is awkward.",
+  "description": "DERUSH: removes ONLY what the human asked for, each cut with its reason. cut lists it: silences, retakes, fillers (retakes and fillers are transcribed here, locally; or give segments / words yourself, in seconds of the SOURCE). Without apply:true nothing changes: you get the plan. If the human already asked for the cut, apply it; otherwise show the plan first. The film is versioned, every cut can be undone or put back one by one (restore). Pauses under max_pause and a margin of speech are kept, and the last take of a repeated sentence. Check with video_view.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "id": {
      "type": "string",
-     "description": "video id (video_list)"
+     "description": "video id, or \"last\" = the last video the human dropped"
+    },
+    "cut": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "silences",
+       "retakes",
+       "fillers"
+      ]
+     },
+     "description": "what to remove, and nothing else"
+    },
+    "restore": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "description": "numbers of recorded cuts to put back; [] lists them"
+    },
+    "language": {
+     "type": "string",
+     "description": "spoken language, default fr"
     },
     "tag": {
      "type": "string",
@@ -3766,12 +3832,6 @@
       "best"
      ],
      "description": "Which take to keep when the same sentence is said several times: last (default) or best (the most complete, fewest hesitations and gaps according to the transcript)."
-    },
-    "retakes": {
-     "type": "boolean"
-    },
-    "fillers": {
-     "type": "boolean"
     },
     "apply": {
      "type": "boolean",
@@ -4575,7 +4635,7 @@
    "properties": {
     "path": {
      "type": "string",
-     "description": "Media path inside the Studio folder, as listed by video_list."
+     "description": "Media path inside the Studio folder, as listed by video_list, or \"last\" = the last video the human dropped."
     },
     "from": {
      "type": "number",
@@ -5637,7 +5697,7 @@
  },
  {
   "name": "project_describe",
-  "description": "Give the user one plain-language sentence (no jargon) for pages, services, data or parts of the project listed by project_structure. It shows in the project overview.",
+  "description": "Give plain-language words (no jargon) to parts of the project listed by project_structure. For a box of the map (id), name and sentence are suggestions the user accepts or refuses; for an item of a `list`, the sentence shows in the overview.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -5648,7 +5708,11 @@
       "properties": {
        "label": {
         "type": "string",
-        "description": "Exactly as project_structure prints it."
+        "description": "Box id, or item exactly as printed."
+       },
+       "name": {
+        "type": "string",
+        "description": "short name, 4 words at most (boxes only)"
        },
        "sentence": {
         "type": "string"
@@ -6364,6 +6428,67 @@
   "annotations": {
    "title": "Read the storyboard board",
    "readOnlyHint": true
+  }
+ },
+ {
+  "name": "video_library",
+  "description": "\"Sort my videos\": folders (brand or project), state, names, archive. No changes = list. Applied at once, undoable; nothing is ever deleted.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "folder": {
+     "type": "string",
+     "description": "list only this folder (\"\" = unsorted)"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "brouillon",
+      "a-finir",
+      "prete",
+      "publiee"
+     ]
+    },
+    "q": {
+     "type": "string"
+    },
+    "archived": {
+     "type": "boolean"
+    },
+    "changes": {
+     "type": "array",
+     "description": "all or nothing",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "folder": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "archived": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Sort the videos",
+   "readOnlyHint": false,
+   "destructiveHint": false
   }
  }
 ]

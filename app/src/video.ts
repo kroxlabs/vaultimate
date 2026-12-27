@@ -11,8 +11,8 @@ import { badGrade, forRender, gradeLabel, gradeOf, isNeutral, NEUTRAL, type Grad
 import { captionBlocks, CAPTION_TAG, parseWords } from './videoCaptions';
 import type { CaptionBand } from './videoDraw';
 import { mediaListText, type MediaInfo } from './mediaList';
-import { elementDefaults, elementNotes, enterOf, ease, findElement, fitsTrack, parseEase, trackOf, type Curve, type VerreSpec } from './elements';
-import { ANIM_FPS, isWordAnim, type TimedWord } from './textAnim';
+import { elementDefaults, elementNotes, elementsHint, enterOf, ease, findElement, fitsTrack, parseEase, trackOf, type Curve, type VerreSpec } from './elements';
+import { ANIM_FPS, isWordAnim, wordAnimOf, type TimedWord } from './textAnim';
 
 export type Track = 'texte' | 'video' | 'son';
 export const ANIMS = [['none', 'Aucune'], ['fade', 'Fondu'], ['slide-up', 'Monte'], ['slide-down', 'Descend'], ['slide-left', 'Vers la gauche'], ['slide-right', 'Vers la droite'], ['pop', 'Jaillit'], ['zoom', 'Zoom doux']] as const;
@@ -83,6 +83,8 @@ export interface Block {
   el: string;
   /** textes : mots avec leur instant de début (secondes du film) pour l'animation mot par mot d'un élément ; absent = répartition régulière */
   words?: TimedWord[];
+  /** texte sur fond plein, posé avec un élément : il entre d'un seul tenant. Absent des films d'avant la 0.2, qui gardent leur entrée mot par mot. */
+  whole?: true;
   /** plans vidéo ou image : recadrage de la source, en parts de la source (x, y, l, h de 0 à 1) */
   crop?: Crop;
   /** transition « flou » : rayon (pixels d'une image de 1080) et courbe d'accélération */
@@ -101,7 +103,9 @@ export interface Block {
 export interface Crop { x: number; y: number; w: number; h: number }
 /** Un passage que l'utilisateur a surligné pour que son IA le retravaille. */
 export interface Mark { id: string; tag: string; start: number; end: number; note: string; /** Réponse d'une IA (suggestion) : l'humain la voit sous le passage et décide. */ reply?: string }
-export interface Video { id: string; name: string; w: number; h: number; blocks: Block[]; marks?: Mark[]; /** Variante : id du film d'origine et nom de la variante (« B », « accroche question »…). */ variantOf?: string; label?: string; /** Musique et sons ajoutés baissent quand une voix (le son des plans) parle. */ duck?: boolean; /** Tempo du film : les effets des plans y sont calés. */ beat?: Beat; /** Normalisation du son à l'export (cible en LUFS, crête vraie maximale en dBTP). */ loudness?: Loudness; /** Direction artistique du produit (voir da.ts). */ da?: string; /** Ducking par piste : un bloc son désigné (la voix) fait baisser les autres sons. */ ducking?: Ducking }
+/** Un passage retiré par un dérush : bornes dans la source, raison, et phrase pour l'écran. */
+export interface Cut { id: string; src: string; from: number; to: number; why: string; note: string }
+export interface Video { /** ce qu'un dérush a retiré, pour pouvoir le remettre */ cuts?: Cut[]; id: string; name: string; w: number; h: number; blocks: Block[]; marks?: Mark[]; /** Variante : id du film d'origine et nom de la variante (« B », « accroche question »…). */ variantOf?: string; label?: string; /** Musique et sons ajoutés baissent quand une voix (le son des plans) parle. */ duck?: boolean; /** Tempo du film : les effets des plans y sont calés. */ beat?: Beat; /** Normalisation du son à l'export (cible en LUFS, crête vraie maximale en dBTP). */ loudness?: Loudness; /** Direction artistique du produit (voir da.ts). */ da?: string; /** Ducking par piste : un bloc son désigné (la voix) fait baisser les autres sons. */ ducking?: Ducking }
 export interface Loudness { lufs: number; peak: number }
 export interface Ducking { voice: string; depth: number; attack: number; release: number; lift: number }
 
@@ -151,7 +155,7 @@ export function block(r: Record<string, unknown>): Block {
     tdur: num((r.transition as { dur?: unknown } | undefined)?.dur ?? r.tdur, 0.1, 2, TRANS_S), fit: r.fit === 'cover' ? 'cover' : 'contain', grade: track === 'video' ? gradeOf(r.grade) : { ...NEUTRAL }, hl: track === 'texte' ? hex(r.hl, '') : '', past: track === 'texte' ? hex(r.past, '') : '', fx: track === 'video' ? cleanFx(r.fx) : [], el: str(r.el, 40),
   };
   // Réglages natifs : présents seulement quand ils servent (un film d'avant n'en porte aucun, et se rend comme avant).
-  const words = track === 'texte' ? cleanWords(r.words) : undefined; if (words) b.words = words;
+  const words = track === 'texte' ? cleanWords(r.words) : undefined; if (words) b.words = words; if (track === 'texte' && r.whole === true) b.whole = true;
   const crop = track === 'video' ? cleanCrop(r.crop) : undefined; if (crop) b.crop = crop;
   const img = track === 'texte' ? cleanSrc(r.img) : '';
   const model = track === 'texte' ? cleanSrc(r.model) : '';
@@ -222,7 +226,7 @@ export const total = (v: Video): number => round(Math.max(videoEnd(v), 0, ...v.b
 export const ofTrack = (v: Video, t: Track): Block[] => v.blocks.filter((b) => b.track === t);
 
 export function addBlock(v: Video, r: Record<string, unknown>, after?: string): Block {
-  const b = block(r);
+  const b = block(r); if (b.track === 'texte' && b.el) b.whole = true;
   b.tag = freeTag(v, b.tag || (b.track === 'texte' ? 'texte' : b.track === 'son' ? 'musique' : 'plan'));
   const i = after ? v.blocks.findIndex((x) => x.id === after) : -1;
   if (i >= 0) v.blocks.splice(i + 1, 0, b); else v.blocks.push(b);
@@ -359,14 +363,18 @@ export function fromModel(id: string, name: string, format?: string): Video {
   return v;
 }
 
+/** Plus que tout ce qu'un film peut porter (plans, textes, légendes, sons) : relire un film n'en perd jamais un bloc. */
+const MAX_SAVED = 6000;
 export function parseVideos(raw: string | null): Video[] {
   if (!raw) return [];
   try {
     const a = JSON.parse(raw) as unknown; if (!Array.isArray(a)) return [];
-    return (a as Record<string, unknown>[]).filter((r) => r && typeof r.id === 'string').slice(0, 100).map((r) => {
-      const v: Video = { id: String(r.id).slice(0, 40), name: str(r.name, 80) || 'Vidéo', w: num(r.w, 64, 4096, 1080), h: num(r.h, 64, 4096, 1920), blocks: (Array.isArray(r.blocks) ? r.blocks : []).slice(0, 200).map((b) => block(b as Record<string, unknown>)) };
+    return (a as Record<string, unknown>[]).filter((r) => r && typeof r.id === 'string').slice(0, 200).map((r) => {
+      const v: Video = { id: String(r.id).slice(0, 40), name: str(r.name, 80) || 'Vidéo', w: num(r.w, 64, 4096, 1080), h: num(r.h, 64, 4096, 1920), blocks: (Array.isArray(r.blocks) ? r.blocks : []).slice(0, MAX_SAVED).map((b) => block(b as Record<string, unknown>)) };
       v.marks = (Array.isArray(r.marks) ? (r.marks as Record<string, unknown>[]) : []).slice(0, 50).filter((m) => m && typeof m === 'object')
         .map((m) => ({ id: str(m.id, 40) || uid('m'), tag: cleanTag(m.tag) || 'passage', start: num(m.start, 0, 3600, 0), end: num(m.end, 0, 3600, 0), note: str(m.note, 500), ...(str(m.reply, 1000) ? { reply: str(m.reply, 1000) } : {}) })).filter((m) => m.end > m.start);
+      const cuts = (Array.isArray(r.cuts) ? (r.cuts as Record<string, unknown>[]) : []).slice(0, 1000).filter((c) => c && typeof c === 'object').map((c) => ({ id: str(c.id, 40) || uid('c'), src: cleanSrc(c.src), from: num(c.from, 0, 86400, 0), to: num(c.to, 0, 86400, 0), why: str(c.why, 20), note: str(c.note, 200) })).filter((c) => c.src && c.to > c.from);
+      if (cuts.length) v.cuts = cuts;
       if (r.duck === true) v.duck = true;
       const loud = cleanLoudness(r.loudness); if (loud) v.loudness = loud;
       const dk = cleanDucking(r.ducking); if (dk) v.ducking = dk;
@@ -405,7 +413,9 @@ import { PHOTO_TOOLS } from './photo';
 import { QUALITY_TOOLS } from './quality';
 import { REFRAME_TOOLS } from './reframe';
 import { assetPath, cleanMaterial, cleanStage, HDRI_RE, MODEL_RE, type Material, type Stage } from './scene3d';
-export const VIDEO_TOOLS = [...ATELIER_TOOLS, ...RESEARCH_TOOLS, ...RENDU_TOOLS, ...PHOTO_TOOLS, ...QUALITY_TOOLS, ...REFRAME_TOOLS, 'video_list', 'video_read', 'video_edit', 'video_from_script', 'character_list', 'character_talk', 'video_platform_check', 'video_cover', 'video_captions', 'video_measures', 'video_check', 'video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'sfx_make', 'reference_text', 'audio_inspect', 'video_derush', 'video_deliver', 'video_sources', 'media_source', 'reference_analyse', 'video_compare', 'video_variant', 'video_version', 'reference_add', 'reference_list', 'reference_look', 'reference_style'];
+export const VIDEO_TOOLS = [...ATELIER_TOOLS, ...RESEARCH_TOOLS, ...RENDU_TOOLS, ...PHOTO_TOOLS, ...QUALITY_TOOLS, ...REFRAME_TOOLS, 'video_list', 'video_library', 'video_read', 'video_edit', 'video_from_script', 'character_list', 'character_talk', 'video_platform_check', 'video_cover', 'video_captions', 'video_measures', 'video_check', 'video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'sfx_make', 'reference_text', 'audio_inspect', 'video_derush', 'video_deliver', 'video_sources', 'media_source', 'reference_analyse', 'video_compare', 'video_variant', 'video_version', 'reference_add', 'reference_list', 'reference_look', 'reference_style'];
+/** Un Studio tient plusieurs saisons de vidéos ; la liste des fichiers du disque s'arrête à 200. */
+export const MAX_FILMS = 190;
 /** La bibliothèque de références et de styles. */
 export const REF_TOOLS = ['reference_add', 'reference_list', 'reference_look', 'reference_style'];
 export interface ToolResult { text: string; isError: boolean; dirty: boolean; id?: string; touched?: string[] }
@@ -547,17 +557,17 @@ function apply(v: Video, op: Record<string, unknown>, touched: Set<string>): str
     if (typeof set.src === 'string' && set.src && !cleanSrc(set.src)) return 'src must be a path inside the studio folder';
     const style = STYLES.find((s) => s.id === set.style);
     const next = block({ ...b, ...(style ? { color: style.color, bg: style.bg, y: style.y, size: style.size } : {}), ...Object.fromEntries(keys.map((k) => [k, set[k]])), id: b.id });
-    next.tag = freeTag(v, next.tag || b.tag, b.id);
+    next.tag = freeTag(v, next.tag || b.tag, b.id); if (set.el && next.track === 'texte') next.whole = true;
     Object.assign(b, next); for (const k of ['fxamount', 'duckdepth', 'az', 'fov', 'envspin', 'mat', 'hdri', 'full', 'stage'] as const) if (next[k] === undefined) delete b[k];
     reflow(v); touched.add(b.id); return null;
   }
   return 'op must be add, update, delete, split, duplicate, move, snap, shots, cut, resolve, reply or film';
 }
 
-export function videoTool(list: Video[], tool: string, a: Record<string, unknown>, media: string[], templates: Template[] = [], mediaInfo?: MediaInfo): ToolResult {
+export function videoTool(list: Video[], tool: string, a: Record<string, unknown>, media: string[], templates: Template[] = [], mediaInfo?: MediaInfo, films?: string): ToolResult {
   const ok = (t: string): ToolResult => ({ text: t, isError: false, dirty: false });
   const fail = (t: string): ToolResult => ({ text: t, isError: true, dirty: false });
-  if (tool === 'video_list') return ok(`VIDEOS:\n${list.map((v) => `${v.id} "${v.name}" ${v.w}x${v.h} ${total(v)}s`).join('\n') || 'none'}\n${mediaListText(media, mediaInfo, a)}\nTEMPLATES ("model" of a new video): ${[...MODELS.map((m) => m.id), ...templates.map((t) => JSON.stringify(t.name))].join(', ')}\nCAMERA MOTIONS: ${MOTIONS.map((m) => m.id).join(', ')} (or your own keyframes)\nTRANSITIONS: ${TRANSITIONS.slice(1).map(([id]) => id).join(', ')}`);
+  if (tool === 'video_list') return ok(`VIDEOS:\n${films ?? (list.map((v) => `${v.id} "${v.name}" ${v.w}x${v.h} ${total(v)}s`).join('\n') || 'none')}\n${mediaListText(media, mediaInfo, a)}\nTEMPLATES ("model" of a new video): ${[...MODELS.map((m) => m.id), ...templates.map((t) => JSON.stringify(t.name))].join(', ')}\nCAMERA MOTIONS: ${MOTIONS.map((m) => m.id).join(', ')} (or your own keyframes)\nTRANSITIONS: ${TRANSITIONS.slice(1).map(([id]) => id).join(', ')}\n${elementsHint()}`);
   const found = list.find((v) => v.id === String(a.id ?? ''));
   if (tool === 'video_read') return found ? ok(videoText(found)) : fail('unknown video id');
   if (tool === 'video_deliver') {
@@ -567,7 +577,7 @@ export function videoTool(list: Video[], tool: string, a: Record<string, unknown
   if (tool === 'video_measures') return found ? ok(videoMeasuresText(measureVideo(found), found)) : fail('unknown video id');
   if (tool === 'video_captions') {
     if (!found) return fail('unknown video id');
-    const words = parseWords(a); if (typeof words === 'string') return fail(words);
+    const words = parseWords(a, a.auto === true ? MAX_CAPTIONS : undefined); if (typeof words === 'string') return fail(words);
     const mode = a.mode === 'mot' ? 'mot' : a.mode === 'karaoke' ? 'karaoke' : 'phrase';
     const style = STYLES.some((x) => x.id === a.style) ? String(a.style) : 'soustitre';
     const v = JSON.parse(JSON.stringify(found)) as Video;
@@ -593,7 +603,7 @@ export function videoTool(list: Video[], tool: string, a: Record<string, unknown
   if (a.id !== undefined && !found) return fail('unknown video id');
   const ops = (Array.isArray(a.operations) ? a.operations : []).slice(0, 100).filter((o): o is Record<string, unknown> => !!o && typeof o === 'object');
   if (found && !ops.length) return fail('operations must be a non-empty list');
-  if (!found && list.length >= 100) return fail('too many videos');
+  if (!found && list.length >= MAX_FILMS) return fail('too many videos');
   // Tout ou rien : on travaille sur une copie.
   const mine = templates.find((t) => t.name === a.model);
   const images = !found && Array.isArray(a.images) ? a.images.map((s) => cleanSrc(s)).filter((s) => kindOf(s) === 'image') : [];
@@ -610,8 +620,15 @@ export function videoTool(list: Video[], tool: string, a: Record<string, unknown
     if (bad.length) return fail(`refused: you declared touches=[${[...allowed].join(', ')}] but these operations also change: ${bad.join('; ')}. Nothing was changed. Narrow the operations, or declare those blocks in touches.`);
   }
   if (found) { Object.assign(found, v); if (!v.duck) delete found.duck; if (!v.beat) delete found.beat; if (!v.loudness) delete found.loudness; if (!v.ducking) delete found.ducking; if (!v.da) delete found.da; } else list.unshift(v);
-  const notes = elementWarnings(v);
-  return { text: `Done. The user sees the change and can undo it.\n${videoText(v)}${notes.length ? `\nNOT YET RENDERED AT EXPORT (still visible and editable):\n${notes.join('\n')}` : ''}`, isError: false, dirty: true, id: v.id, touched: [...touched] };
+  const notes = elementWarnings(v), again = ops.some((o) => o.text !== undefined || o.set) ? handmade(v) : null;
+  return { text: `Done. The user sees the change and can undo it.\n${videoText(v)}${again ? `\nREUSE: ${again.map((b) => '#' + b.tag).join(', ')} share a look you set by hand. Make it an element once: element_save {"name":"…","from":{"video":"${v.id}","tag":"${again[0]!.tag}"}}, then write el:"<its name>" in this video and the next ones.` : ''}${notes.length ? `\nNOT YET RENDERED AT EXPORT (still visible and editable):\n${notes.join('\n')}` : ''}`, isError: false, dirty: true, id: v.id, touched: [...touched] };
+}
+
+/** Des textes réglés à la main avec le même look (couleur, fond, taille, entrée) : le signe qu'un élément manque. */
+export function handmade(v: Video): Block[] | null {
+  const by = new Map<string, Block[]>();
+  for (const b of ofTrack(v, 'texte')) { if (b.el || b.img || b.model || !b.text.trim() || isPlainCaption(b) || b.tag.startsWith(CAPTION_TAG)) continue; const k = `${b.color}|${b.bg}|${b.size}|${b.in}`; by.set(k, [...(by.get(k) ?? []), b]); }
+  return [...by.values()].filter((l) => l.length > 1).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
 /** Ce qu'un export ne rend pas encore pour les éléments appliqués (le bloc reste visible et modifiable ; l'export le dit au lieu de l'omettre). */
@@ -697,7 +714,7 @@ export function renderSpec(v: Video, hasAudio: (src: string) => boolean, draw: (
     const en = b.el && (b.in === 'fade' || b.in === 'slide-up') ? enterOf(findElement(b.el)) : undefined;
     const fade_out = b.out === 'none' ? 0 : ANIM_S, stop = round(b.start + b.dur);
     // Flou vers net (mot par mot) : un calque par mot, dont l'image change à chaque image du film ; le fondu de sortie du bloc reste.
-    if (isWordAnim(en) && drawWords) {
+    if (wordAnimOf(b) && drawWords) {
       const words = drawWords(b);
       if (words.length) { for (const w of words) overlays.push({ png: w.png, x: w.x, y: w.y, start: w.start, end: stop, fade_in: 0, fade_out: Math.min(fade_out, Math.max(0, stop - w.start)), dx: 0, dy: 0, frames: w.frames, fh: w.fh, step: w.step }); continue; }
     }

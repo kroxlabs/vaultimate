@@ -17,26 +17,71 @@ pub struct Word { pub w: String, pub t: f64, pub end: f64 }
 #[derive(Serialize, Debug)]
 pub struct Transcript { pub words: Vec<Word>, pub language: String, pub model: String, pub seconds: f64 }
 
+/// Le mot se termine juste après son dernier son repéré ; le premier son repéré arrive un peu après le vrai début.
+const SOUND_LEAD: f64 = 0.2;
+const SOUND_TAIL: f64 = 0.1;
+
+/// Le modèle d'alignement à demander pour ce fichier : sans lui, whisper étale les mots dans les silences.
+fn aligner(model: &Path) -> Option<&'static str> {
+    let name = model.file_name()?.to_str()?.to_lowercase();
+    let english = name.contains(".en");
+    Some(match name.trim_start_matches("ggml-") {
+        n if n.starts_with("large-v3-turbo") => "large.v3.turbo",
+        n if n.starts_with("large-v3") => "large.v3",
+        n if n.starts_with("large-v2") => "large.v2",
+        n if n.starts_with("large-v1") => "large.v1",
+        n if n.starts_with("medium") => if english { "medium.en" } else { "medium" },
+        n if n.starts_with("small") => if english { "small.en" } else { "small" },
+        n if n.starts_with("base") => if english { "base.en" } else { "base" },
+        n if n.starts_with("tiny") => if english { "tiny.en" } else { "tiny" },
+        _ => return None,
+    })
+}
+
+/// Les sons repérés d'un morceau (premier et dernier, en secondes), ponctuation mise à part.
+fn sounds(segment: &serde_json::Value) -> Option<(f64, f64)> {
+    let times: Vec<f64> = segment["tokens"].as_array()?.iter()
+        .filter(|t| t["text"].as_str().is_some_and(|x| !x.starts_with("[_") && x.chars().any(char::is_alphanumeric)))
+        .map(|t| t["t_dtw"].as_f64().filter(|v| *v >= 0.0).map(|v| v / 100.0)).collect::<Option<_>>()?;
+    Some((*times.first()?, *times.last()?))
+}
+
 /// Mots d'une sortie `whisper-cli -ml 1 -oj` : un segment par mot, instants en millisecondes.
 /// Un morceau qui ne commence pas par une espace (ponctuation, apostrophe) se recolle au mot d'avant ; les repères entre crochets (`[BLANK_AUDIO]`) sont ignorés.
 pub fn parse_words(json: &str, offset_seconds: f64) -> Result<Vec<Word>, String> {
     let value: serde_json::Value = serde_json::from_str(json).map_err(|_| "Sortie de whisper illisible.".to_string())?;
     let segments = value["transcription"].as_array().ok_or("Sortie de whisper sans transcription.")?;
     let mut words: Vec<Word> = Vec::new();
+    let mut heard: Vec<Option<(f64, f64)>> = Vec::new();
     for segment in segments {
         let text = segment["text"].as_str().unwrap_or("");
         let trimmed = text.trim();
         if trimmed.is_empty() || (trimmed.starts_with('[') && trimmed.ends_with(']')) || (trimmed.starts_with('(') && trimmed.ends_with(')') && trimmed.len() > 2) { continue; }
         let from = segment["offsets"]["from"].as_f64().unwrap_or(0.0) / 1000.0 + offset_seconds;
         let to = segment["offsets"]["to"].as_f64().unwrap_or(0.0) / 1000.0 + offset_seconds;
-        let glued = !text.starts_with(' ') && !words.is_empty();
+        let mark = !trimmed.chars().any(char::is_alphanumeric);
+        let glued = (mark || !text.starts_with(' ')) && !words.is_empty();
         if glued {
-            if let Some(last) = words.last_mut() { last.w.push_str(trimmed); last.end = to.max(last.end); }
+            if let Some(last) = words.last_mut() {
+                if mark && text.starts_with(' ') { last.w.push('\u{a0}'); }
+                last.w.push_str(trimmed); last.end = to.max(last.end);
+            }
+            if let (false, Some(spot)) = (mark, heard.last_mut()) { *spot = spot.zip(sounds(segment)).map(|(a, b)| (a.0, b.1)); }
         } else {
+            heard.push(sounds(segment));
             words.push(Word { w: trimmed.to_string(), t: round2(from), end: round2(to.max(from)) });
         }
     }
-    for word in words.iter_mut() { word.end = round2(word.end); }
+    if let Some(exact) = heard.into_iter().collect::<Option<Vec<_>>>() {
+        let mut floor = 0.0_f64;
+        for (word, (first, last)) in words.iter_mut().zip(exact) {
+            word.t = (first - SOUND_LEAD).max(floor) + offset_seconds;
+            word.end = (last + SOUND_TAIL).max(first) + offset_seconds;
+            floor = last;
+        }
+        for i in 1..words.len() { let next = words[i].t; if words[i - 1].end > next { words[i - 1].end = next; } }
+    }
+    for word in words.iter_mut() { word.t = round2(word.t); word.end = round2(word.end); }
     Ok(words)
 }
 
@@ -97,12 +142,24 @@ fn extract_wav(source: &Path, target: &Path, from: f64, duration: Option<f64>) -
 /// Lance le programme whisper donné sur un WAV et lit les mots. Séparé de `studio_transcribe` pour pouvoir l'essayer avec un faux programme.
 pub fn run_whisper(program: &Path, model: &Path, wav: &Path, language: &str, offset_seconds: f64) -> Result<Vec<Word>, String> {
     let base = wav.with_extension("");
-    let done = cmd(&program.to_string_lossy()).args(["-m"]).arg(model).arg("-f").arg(wav)
-        .args(["-l", language, "-ml", "1", "-sow", "-oj", "-np", "-of"]).arg(&base).output()
-        .map_err(|e| format!("whisper n'a pas démarré : {e}"))?;
+    let listen = |align: Option<&str>| {
+        let mut run = cmd(&program.to_string_lossy());
+        run.arg("-m").arg(model).arg("-f").arg(wav).args(["-l", language, "-ml", "1", "-sow", "-np"]);
+        match align { Some(a) => run.args(["-ojf", "-nfa", "-dtw", a]), None => run.arg("-oj") };
+        run.arg("-of").arg(&base).output().map_err(|e| format!("whisper n'a pas démarré : {e}"))
+    };
+    let mut done = listen(aligner(model))?;
+    // Un programme plus ancien ne connaît pas l'alignement : on écoute alors sans lui.
+    if !done.status.success() && aligner(model).is_some() { done = listen(None)?; }
     if !done.status.success() { return Err(format!("whisper a échoué (code {:?}) : {}", done.status.code(), String::from_utf8_lossy(&done.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("raison inconnue"))); }
-    let json = std::fs::read_to_string(base.with_extension("json")).map_err(|_| "whisper n'a rien écrit.".to_string())?;
-    parse_words(&json, offset_seconds)
+    let json = std::fs::read(base.with_extension("json")).map_err(|_| "whisper n'a rien écrit.".to_string())?;
+    parse_words(&String::from_utf8_lossy(&json), offset_seconds)
+}
+
+/// Un nom à part pour chaque écoute (deux transcriptions ne se marchent pas dessus), sans accent ni second point : whisper ajoute `.json` au nom entier.
+fn work_name() -> String {
+    static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("{}-{}.wav", std::process::id(), TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Transcrit un fichier du Studio (ou un extrait `from`–`to`) : mots horodatés, prêts pour `video_captions`.
@@ -118,7 +175,7 @@ pub fn studio_transcribe(root: String, rel: String, from: Option<f64>, to: Optio
     let duration = to.filter(|t| t.is_finite() && *t > start).map(|t| t - start);
     let folder = Path::new(&root).join("rendus").join("transcription");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let wav = folder.join(format!("{}-{}.wav", std::process::id(), rel.replace('/', "-")));
+    let wav = folder.join(work_name());
     let outcome = extract_wav(&source, &wav, start, duration).and_then(|()| run_whisper(&program, &model, &wav, &language, start));
     let _ = std::fs::remove_file(&wav);
     let _ = std::fs::remove_file(wav.with_extension("json"));
@@ -147,6 +204,28 @@ mod tests {
         assert_eq!(spoken, ["Bonjour,", "c'est", "moi"]);
         assert_eq!((words[0].t, words[0].end), (0.42, 0.85));
         assert_eq!((words[2].t, words[2].end), (2.1, 2.6));
+    }
+
+    #[test]
+    fn deux_ecoutes_du_meme_fichier_ont_chacune_leur_brouillon() {
+        let (a, b) = (work_name(), work_name());
+        assert_ne!(a, b);
+        assert!(a.is_ascii() && a.matches('.').count() == 1, "{a}");
+    }
+
+    #[test]
+    fn un_mot_reste_ou_il_est_dit_et_la_ponctuation_le_suit() {
+        let json = r#"{"transcription":[
+            {"offsets":{"from":3880,"to":5800},"text":" atelier","tokens":[{"text":" at","t_dtw":290},{"text":"elier","t_dtw":322}]},
+            {"offsets":{"from":5800,"to":5900},"text":" !","tokens":[{"text":" !","t_dtw":406},{"text":"[_TT_50]","t_dtw":-1}]},
+            {"offsets":{"from":5900,"to":6050},"text":" Je","tokens":[{"text":" Je","t_dtw":686}]},
+            {"offsets":{"from":6050,"to":7170},"text":" dors","tokens":[{"text":" dors","t_dtw":726}]}]}"#;
+        let words = parse_words(json, 0.0).unwrap();
+        let seen: Vec<_> = words.iter().map(|w| (w.w.as_str(), w.t, w.end)).collect();
+        assert_eq!(seen, [("atelier\u{a0}!", 2.7, 3.32), ("Je", 6.66, 6.96), ("dors", 7.06, 7.36)]);
+        assert_eq!(aligner(Path::new("x/ggml-small-q5_1.bin")), Some("small"));
+        assert_eq!(aligner(Path::new("ggml-large-v3-turbo-q5_0.bin")), Some("large.v3.turbo"));
+        assert_eq!(aligner(Path::new("ggml-maison.bin")), None);
     }
 
     #[test]

@@ -180,43 +180,51 @@ export function codeCandidates(entries: { p: string; d: boolean; s: number }[], 
 const PY_STD = new Set('os sys re json typing time datetime math random collections itertools functools pathlib subprocess logging abc dataclasses enum io unittest argparse asyncio shutil tempfile copy uuid hashlib base64 csv sqlite3 threading queue socket http urllib string textwrap contextlib inspect traceback pickle glob platform signal struct types warnings weakref decimal fractions statistics heapq bisect operator pprint zipfile gzip tarfile secrets hmac __future__'.split(' '));
 const NODE_STD = new Set('fs path os url util crypto child_process http https net events stream zlib assert buffer process readline worker_threads module tty dns timers perf_hooks querystring string_decoder vm'.split(' '));
 const RS_STD = new Set(['std', 'core', 'alloc', 'crate', 'self', 'super']);
-export interface Import { spec: string; lang: 'js' | 'py' | 'rs' | 'go'; level?: number; names?: string[]; mod?: boolean }
+export interface Import { spec: string; lang: 'js' | 'py' | 'rs' | 'go'; level?: number; names?: string[]; mod?: boolean; /** Ligne du fichier où il est écrit. */ line?: number }
+/** Un commentaire retiré laisse ses lignes vides : les numéros de ligne restent justes. */
+const hollow = (c: string): string => c.replace(/[^\n]/g, '');
+const lineCount = (t: string): ((i: number) => number) => { let at = 0, n = 1; return (i) => { if (i < at) { at = 0; n = 1; } for (; at < i; at++) if (t.charCodeAt(at) === 10) n++; return n; }; };
 /** Imports d'un fichier source (sans exécuter quoi que ce soit : expressions régulières sur le texte sans commentaires). */
 export function parseImports(path: string, text: string): Import[] {
   const out: Import[] = [];
   if (/\.(?:tsx?|jsx?|mjs|cjs)$/i.test(path)) {
-    const t = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const t = text.replace(/\/\*[\s\S]*?\*\//g, hollow).replace(/(^|[^:'"`])\/\/.*$/gm, '$1'), at = lineCount(t);
     const re = /(?:^|[;\s])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"\n]+)['"]|(?:require|import)\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g; let m: RegExpExecArray | null;
-    while ((m = re.exec(t))) out.push({ spec: m[1] ?? m[2], lang: 'js' });
+    while ((m = re.exec(t))) out.push({ spec: m[1] ?? m[2], lang: 'js', line: at(m.index + m[0].length) });
   } else if (/\.py$/i.test(path)) {
-    const t = text.replace(/("""|''')[\s\S]*?\1/g, '');
-    for (const l of t.split('\n')) {
+    const t = text.replace(/("""|''')[\s\S]*?\1/g, hollow);
+    for (const [i, l] of t.split('\n').entries()) {
       const s = l.replace(/#.*$/, '').trim();
       let m = /^from\s+(\.*)([\w.]*)\s+import\s+\(?([\w\s,*]+)\)?/.exec(s);
-      if (m) { out.push({ spec: m[2], lang: 'py', level: m[1].length, names: m[3].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter((x) => x && x !== '*') }); continue; }
+      if (m) { out.push({ spec: m[2], lang: 'py', level: m[1].length, names: m[3].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter((x) => x && x !== '*'), line: i + 1 }); continue; }
       m = /^import\s+([\w.\s,]+)$/.exec(s);
-      if (m) for (const x of m[1].split(',')) { const n = x.trim().split(/\s+as\s+/)[0]; if (n) out.push({ spec: n, lang: 'py', level: 0 }); }
+      if (m) for (const x of m[1].split(',')) { const n = x.trim().split(/\s+as\s+/)[0]; if (n) out.push({ spec: n, lang: 'py', level: 0, line: i + 1 }); }
     }
   } else if (/\.rs$/i.test(path)) {
-    const t = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const t = text.replace(/\/\*[\s\S]*?\*\//g, hollow).replace(/\/\/.*$/gm, ''), at = lineCount(t);
     const re = /(?:^|\n)\s*(?:pub(?:\([^)]*\))?\s+)?(?:(mod)\s+(\w+)\s*;|use\s+([^;]+);|extern\s+crate\s+(\w+))/g; let m: RegExpExecArray | null;
     while ((m = re.exec(t))) {
+      const n0 = out.length, line = at(m.index + m[0].length);
       if (m[1]) out.push({ spec: m[2], lang: 'rs', mod: true });
       else if (m[4]) out.push({ spec: m[4], lang: 'rs' });
       else { const u = m[3].replace(/\s+/g, ''); const b = u.indexOf('{'); if (b < 0) out.push({ spec: u.replace(/::\*$/, ''), lang: 'rs' }); else { const head = u.slice(0, b).replace(/::$/, ''); const inner = u.slice(b + 1, u.lastIndexOf('}')); let depth = 0, cur = ''; const items: string[] = []; for (const ch of inner) { if (ch === '{') depth++; if (ch === '}') depth--; if (ch === ',' && !depth) { items.push(cur); cur = ''; } else cur += ch; } items.push(cur); for (const it of items) { const x = it.split('{')[0].replace(/::$/, '').replace(/\bas\b.*$/, ''); out.push({ spec: x && x !== 'self' ? `${head}::${x}` : head, lang: 'rs' }); } } }
+      for (const x of out.slice(n0)) x.line = line;
     }
+    // `crate::module::fonction(…)` écrit en plein code, sans `use`.
+    const rest = t.replace(re, hollow), here = lineCount(rest); for (const x of rest.matchAll(/\bcrate::\w+(?:::\w+)*/g)) out.push({ spec: x[0], lang: 'rs', line: here(x.index) });
   } else if (/\.go$/i.test(path)) {
-    const t = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const t = text.replace(/\/\*[\s\S]*?\*\//g, hollow).replace(/\/\/.*$/gm, ''), at = lineCount(t);
     const re = /\bimport\s*(?:\(([^)]*)\)|(?:[\w.]+\s+)?"([^"]+)")/g; let m: RegExpExecArray | null;
-    while ((m = re.exec(t))) { if (m[2]) out.push({ spec: m[2], lang: 'go' }); else for (const q of m[1].matchAll(/"([^"]+)"/g)) out.push({ spec: q[1], lang: 'go' }); }
+    while ((m = re.exec(t))) { const line = at(m.index); if (m[2]) out.push({ spec: m[2], lang: 'go', line }); else for (const q of m[1].matchAll(/"([^"]+)"/g)) out.push({ spec: q[1], lang: 'go', line }); }
   }
   return out;
 }
 const joinPath = (...parts: string[]): string => parts.join('/').split('/').reduce<string[]>((a, s) => (s === '..' ? a.slice(0, -1) : s === '.' || !s ? a : [...a, s]), []).join('/');
 
-/** Projet → architecture : fichiers ou dossiers = nœuds, imports internes = liens, principales dépendances externes. */
-export function fromCode(files: { path: string; text: string }[], prefix = '', force?: SType): GenResult {
-  const code = files.filter((f) => isCodeFile(f.path)).slice(0, MAX_CODE), set = new Set(code.map((f) => f.path));
+/** Les dépendances écrites dans le code : quel fichier en appelle un autre (`to` finit par « / » pour un dossier Go), et à quelle ligne. */
+export interface CodeDeps { deps: { from: string; to: string; line: number }[]; ext: { from: string; name: string; line: number }[] }
+export function importGraph(files: { path: string; text: string }[]): CodeDeps {
+  const code = files.filter((f) => isCodeFile(f.path)), set = new Set(code.map((f) => f.path));
   const gomods = files.filter((f) => base(f.path) === 'go.mod').map((f) => ({ dir: dirOf(f.path), mod: /^module\s+(\S+)/m.exec(f.text)?.[1] ?? '' })).filter((g) => g.mod);
   const dirsWithGo = new Set(code.filter((f) => /\.go$/i.test(f.path)).map((f) => dirOf(f.path)));
   const lower = new Map([...set].map((p) => [p.toLowerCase(), p]));
@@ -225,17 +233,25 @@ export function fromCode(files: { path: string; text: string }[], prefix = '', f
   const crateRoot = (p: string): string => { let d = dirOf(p); for (;;) { if (set.has(joinPath(d, 'lib.rs')) || set.has(joinPath(d, 'main.rs'))) return d; if (!d) return dirOf(p); d = dirOf(d); } };
   const rsModDir = (p: string): string => { const b = base(p); return /^(?:mod|lib|main)\.rs$/.test(b) ? dirOf(p) : joinPath(dirOf(p), noExt(b)); };
   const rsResolve = (dirParts: string, segs: string[]): string | undefined => { for (let n = segs.length; n >= 1; n--) { const p = joinPath(dirParts, ...segs.slice(0, n)); const r = tryFiles([`${p}.rs`, `${p}/mod.rs`]); if (r) return r; } return undefined; };
-  const ext = new Map<string, number>(), deps: [string, string][] = [], extUse: [string, string][] = [];
+  const deps: CodeDeps['deps'] = [], ext: CodeDeps['ext'] = [];
+  // Un projet en plusieurs paquets : « @moi/commun » est un dossier d'ici, pas une bibliothèque.
+  const packs = new Map<string, string>(); for (const f of files) if (base(f.path) === 'package.json') { const n = /"name"\s*:\s*"([^"]+)"/.exec(f.text)?.[1]; if (n && !packs.has(n)) packs.set(n, dirOf(f.path)); }
   const resolve = (from: string, im: Import): { file?: string; dir?: string; ext?: string } => {
     if (im.lang === 'js') {
       const s = im.spec;
       if (s.startsWith('.') || s.startsWith('/') || s.startsWith('@/') || s.startsWith('~/')) {
-        const p = s.startsWith('.') ? joinPath(dirOf(from), s) : s.startsWith('/') ? joinPath(s) : joinPath('src', s.slice(2));
-        const stem = p.replace(/\.(?:js|jsx|mjs|cjs)$/i, '');
         const exts = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
-        return { file: tryFiles([p, ...exts.map((e) => stem + e), ...exts.map((e) => `${p}/index${e}`)]) ?? (s.startsWith('@/') || s.startsWith('~/') ? bySuffix(s.slice(2) + '.ts') : undefined) };
+        const forms = (p: string): string[] => { const stem = p.replace(/\.(?:js|jsx|mjs|cjs)$/i, ''); return [p, ...exts.map((e) => stem + e), ...exts.map((e) => `${p}/index${e}`)]; };
+        // « @/x » part de la racine de l'application la plus proche, ou de son dossier src.
+        const roots: string[] = []; for (let d = dirOf(from); ; d = dirOf(d)) { roots.push(joinPath(d, 'src', s.slice(2)), joinPath(d, s.slice(2))); if (!d) break; }
+        return { file: tryFiles((s.startsWith('.') ? [joinPath(dirOf(from), s)] : s.startsWith('/') ? [joinPath(s)] : roots).flatMap(forms)) ?? (s.startsWith('@/') || s.startsWith('~/') ? bySuffix(s.slice(2) + '.ts') : undefined) };
       }
       const name = s.replace(/^node:/, '').split('/').slice(0, s.startsWith('@') ? 2 : 1).join('/');
+      if (packs.has(name)) {
+        const home = packs.get(name)!, rest = s.slice(name.length + 1), at = (rest ? [joinPath(home, rest), joinPath(home, 'src', rest)] : ['src/index', 'index', 'src/main', 'main', 'lib/index'].map((x) => joinPath(home, x)));
+        const hit = tryFiles(at.flatMap((p) => { const q = p.replace(/\.(?:js|jsx|mjs|cjs)$/i, ''); return [p, ...['.ts', '.tsx', '.js', '.jsx', '.mjs'].flatMap((e) => [q + e, `${p}/index${e}`])]; }));
+        return { file: hit }; // un style ou une image d'un paquet d'ici n'en fait pas une bibliothèque
+      }
       return s.startsWith('node:') || NODE_STD.has(name) ? {} : { ext: name };
     }
     if (im.lang === 'py') {
@@ -264,9 +280,18 @@ export function fromCode(files: { path: string; text: string }[], prefix = '', f
   };
   for (const f of code) for (const im of parseImports(f.path, f.text)) {
     const r = resolve(f.path, im);
-    if (r.file && r.file !== f.path) deps.push([f.path, r.file]); else if (r.dir && r.dir !== dirOf(f.path)) deps.push([f.path, `${r.dir}/`]);
-    else if (r.ext) { extUse.push([f.path, r.ext]); ext.set(r.ext, (ext.get(r.ext) ?? 0) + 1); }
+    if (r.file && r.file !== f.path) deps.push({ from: f.path, to: r.file, line: im.line ?? 1 }); else if (r.dir && r.dir !== dirOf(f.path)) deps.push({ from: f.path, to: `${r.dir}/`, line: im.line ?? 1 });
+    else if (r.ext) ext.push({ from: f.path, name: r.ext, line: im.line ?? 1 });
   }
+  return { deps, ext };
+}
+
+/** Projet → architecture : fichiers ou dossiers = nœuds, imports internes = liens, principales dépendances externes. */
+export function fromCode(files: { path: string; text: string }[], prefix = '', force?: SType): GenResult {
+  const code = files.filter((f) => isCodeFile(f.path)).slice(0, MAX_CODE), kept = new Set(code.map((f) => f.path));
+  const g = importGraph(files.filter((f) => kept.has(f.path) || base(f.path) === 'go.mod'));
+  const deps = g.deps.map((x): [string, string] => [x.from, x.to]), extUse = g.ext.map((x): [string, string] => [x.from, x.name]);
+  const ext = new Map<string, number>(); for (const x of g.ext) ext.set(x.name, (ext.get(x.name) ?? 0) + 1);
   // granularité : un nœud par fichier pour un petit projet, sinon par dossier (profondeur réduite tant qu'il y en a trop)
   const pre = prefix.replace(/^\/+|\/+$/g, '');
   const rel = (p: string): string => (pre && p.startsWith(pre + '/') ? p.slice(pre.length + 1) : p);

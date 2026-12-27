@@ -7,8 +7,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 const SKIP: [&str; 10] = [".vaultimate", ".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", ".gradle"];
-const MAX_ENTRIES: usize = 8000;
+const MAX_ENTRIES: usize = 30_000;
 const MAX_PREVIEW: u64 = 200 * 1024;
+const MAX_SOURCE: u64 = 2 * 1024 * 1024;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Entry { p: String, d: bool, s: u64 }
@@ -64,6 +65,20 @@ pub fn dev_read(root: String, path: String) -> Result<String, String> {
     let bytes = fs::read(&p).map_err(|e| e.to_string())?;
     if bytes.iter().take(8000).any(|b| *b == 0) { return Err("fichier binaire".into()); }
     String::from_utf8(bytes).map_err(|_| "pas de l'UTF-8".to_string())
+}
+
+/// Les textes du projet pour dessiner sa carte, dans l'ordre demandé. Un secret, un binaire, un fichier illisible ou énorme donne `None`.
+#[tauri::command(async)]
+pub fn dev_sources(root: String, paths: Vec<String>) -> Vec<Option<String>> {
+    paths.iter().map(|path| {
+        let p = crate::safe(&root, path).ok()?;
+        if is_secret_name(&p.file_name()?.to_string_lossy()) { return None; }
+        let meta = fs::metadata(&p).ok()?;
+        if !meta.is_file() || meta.len() > MAX_SOURCE { return None; }
+        let bytes = fs::read(&p).ok()?;
+        if bytes.iter().take(8000).any(|b| *b == 0) { return None; }
+        String::from_utf8(bytes).ok()
+    }).collect()
 }
 
 /* ---------- git (lecture seule : status, log, remote, check-ignore) ---------- */
@@ -276,6 +291,16 @@ mod tests {
     fn noms_secrets() {
         for n in [".env", ".env.local", ".env.production", "id_rsa", "server.pem", "api.key", ".npmrc", "credentials.json"] { assert!(is_secret_name(n), "{}", n); }
         for n in [".env.example", ".env.sample", "main.rs", "README.md", "keyboard.ts"] { assert!(!is_secret_name(n), "{}", n); }
+    }
+    #[test]
+    fn textes_du_projet_sans_secret_ni_sortie_du_dossier() {
+        let dir = std::env::temp_dir().join(format!("vaultimate-sources-{}", std::process::id()));
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/a.ts"), "x".repeat(300 * 1024)).unwrap();
+        fs::write(dir.join(".env"), "CLE=1").unwrap();
+        let got = dev_sources(dir.to_string_lossy().to_string(), ["src/a.ts", ".env", "absent.ts", "../a.ts"].map(String::from).to_vec());
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(got.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, false, false]);
     }
     #[test]
     fn statut_git() {

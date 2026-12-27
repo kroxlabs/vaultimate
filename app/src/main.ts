@@ -42,7 +42,8 @@ import { DAY_W, dayOf, ganttHtml, progressHtml, shift } from './timeline';
 import { ahead, hm, said, firstHour, freeSlot, keyOf, localDay, moveDay, planHtml, planUi, type PlanItem } from './plan';
 import { PlanDrag } from './planCtl';
 import { MethodBoard } from './methodBoard';
-import { describe, overviewHtml, parseDescriptions, structureFlow, type Overview } from './ideOverview';
+import { describe, overviewHtml, parseDescriptions, type Overview } from './ideOverview';
+import { localDetailers } from './mapStore';
 import { act, asks, feedView, homeBar, homeNav, isHome, parseLook, shopBar, themeOf, toolsView, when, type Ask, type Feed, type Shop } from './shell';
 import { addAsk, answer, askCard, pendingText, refusal, waiting, type Ask as Wish } from './approvals';
 import { nameOf as aiName, works } from './works';
@@ -86,7 +87,8 @@ import { setBans } from './bans';
 import { activeDa, bansOf, daList, daListText, daText, parseDaList, removeDa, saveDa, setDaList } from './da';
 import { MOTION_BASE } from './motionBase';
 import { availableFonts } from './elements';
-import { allElements, elementsBlank, ELEMENT_TOOLS, elementTool, exportElement, findElement, parseElements, removeElement, saveElement, serializeElements, setLibrary, type ElementState } from './elements';
+import { allElements, elementsBlank, ELEMENT_TOOLS, elementTool, exportElement, findElement, parseElements, removeElement, saveElement, saveTuned, serializeElements, setLibrary, type ElementState } from './elements';
+import { mountElements, readTune } from './elementStage';
 import { ANIMS, EXPORTS, SCENE_TEMPLATES, STUDIO_TOOLS, mediaKind, newLayer, newScene, parsePlan, parseScenes, planFrom, renderPlan, safeName, sceneTool, serializeScenes, studioOverview, cleanLayer, type AnimId, type Layer as SLayer, type Probe, type Scene, type StudioPlan } from './studio';
 import { drawLayer, drawScene, hitLayer, imgs, layerPng, paintSub, subBand, subPng } from './studioDraw';
 import { SUB_TOOLS, autoTime, cleanLine, cleanStyle, newTrack, overlaps, parseTracks, scriptLines, serializeTracks, shiftLines, subTool, toSrt, type SubTrack } from './subs';
@@ -112,7 +114,7 @@ import { isStudioTool, journalLine, makeEntry, type ToolMeta } from './studioJou
 import { domBusy } from './busy';
 import { helpOf } from './help';
 import { addJob, jobHuman, jobsView, jobTool, JOB_TOOLS, parseJobs, release, serializeJobs, type Job } from './jobs';
-import { blankHub, blankHubUi, canRun, capOf, connOf, directory, endRun, hubView, parseHub, route, ruleOf, running, runningAll, MAX_PARALLEL, serializeHub, SERVICES, startRun, wakeFor, type AiAccount, type Conn, type ConnKind, type Hub, type Run, type Service, type ToolId } from './agentHub';
+import { local as localUrl, blankHub, blankHubUi, canRun, capOf, connOf, directory, endRun, hubView, parseHub, route, ruleOf, running, runningAll, MAX_PARALLEL, serializeHub, SERVICES, startRun, wakeFor, type AiAccount, type Conn, type ConnKind, type Hub, type Run, type Service, type ToolId } from './agentHub';
 import { memoryHuman, memoryTool, memoryView, MEM_TOOLS, parseMemory, recallText, remember as keepMemory, serializeMemory, type Mem, type MemUi } from './memory';
 import { advance, allowance, fixBrief, leadBrief, teamForm, parsePlans, planText, serializePlans, settled, teamHuman, teamTool, teamView, yourTurn, TEAM_TOOLS, type Plan as TeamPlan, type Who } from './team';
 import { diffText, type CodeEdit, type Diff, type Tested } from './codeDiff';
@@ -1287,7 +1289,7 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
   }
   if (payload.tool === 'project_structure') {
     if (!sp) { reply(`Unknown workspace "${want}".`, true); return; }
-    void ideScreen.structure(sp.source, canDisk(sp), () => ideLive(sp)).then((o) => { reply(o.text, o.isError); logCall(payload, sp, o, t0); });
+    void ideScreen.structure(sp.source, canDisk(sp), () => ideLive(sp), payload.args ?? {}).then((o) => { reply(o.text, o.isError); logCall(payload, sp, o, t0); }, (e) => reply(String(e), true));
     return;
   }
   if (DIAGRAM_TOOLS.includes(payload.tool)) {
@@ -1353,7 +1355,7 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
     if (!invoke || !target?.disk) { reply('video_transcribe needs the desktop app with the Studio folder ready.', true); return; }
     if (!rel) { reply('path is required: a media path listed by video_list.', true); return; }
     const from = typeof args.from === 'number' ? args.from : null, to = typeof args.to === 'number' ? args.to : null, language = typeof args.language === 'string' ? args.language : null;
-    void invoke('studio_transcribe', { root: target.root, rel, from, to, language }).then((r) => { const text = transcriptText(r as TranscriptResult); reply(text, false); journalWrite(payload, { text, isError: false }); }, (e) => { reply(String(e), true); journalWrite(payload, { text: String(e), isError: true }); });
+    void tasks.run(payload.tool, async () => { try { const media = await videoEd.mediaOf(target.root, target.disk, rel); return { text: transcriptText(from === null && to === null ? await videoEd.transcript(target.root, media, language) : (await invoke('studio_transcribe', { root: target.root, rel: media, from, to, language })) as TranscriptResult), isError: false }; } catch (e) { return { text: String(e), isError: true }; } }).then((o) => { reply(o.text, o.isError); journalWrite(payload, o); });
     return;
   }
   if (payload.tool === 'rush_check' || payload.tool === 'rush_proxy') {
@@ -1361,7 +1363,7 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
     if (!invoke || !target?.disk) { reply(`${payload.tool} needs the desktop app with the Studio folder ready.`, true); return; }
     if (!rel) { reply('path is required: a media path listed by video_list.', true); return; }
     const command = payload.tool === 'rush_check' ? 'studio_rush_check' : 'studio_proxy';
-    void invoke(command, { root: target.root, rel }).then((t) => { const text = payload.tool === 'rush_proxy' ? `Proxy: ${String(t)}` : String(t); reply(text, false); journalWrite(payload, { text, isError: false }); }, (e) => { reply(String(e), true); journalWrite(payload, { text: String(e), isError: true }); });
+    void videoEd.mediaOf(target.root, target.disk, rel).then((real) => invoke(command, { root: target.root, rel: real })).then((t) => { const text = payload.tool === 'rush_proxy' ? `Proxy: ${String(t)}` : String(t); reply(text, false); journalWrite(payload, { text, isError: false }); }, (e) => { reply(String(e), true); journalWrite(payload, { text: String(e), isError: true }); });
     return;
   }
   if (payload.tool === 'studio_install_check') {
@@ -1431,8 +1433,10 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
       // Import : un fichier local du dossier du Studio, jamais le réseau.
       let fileText: string | null | undefined;
       if (payload.tool === 'element_import' && typeof a.path === 'string' && /\.json$/i.test(a.path) && sTarget()?.disk && invoke) { try { fileText = (await invoke('fs_read', { root: sTarget()!.root, path: a.path })) as string | null; } catch { fileText = null; } }
-      const o = elementTool(sp.elements, payload.tool, a, payload.client, Date.now(), fileText);
-      if (o.dirty) { elementsSave(sp); render(); }
+      const from = a.from && typeof a.from === 'object' ? (a.from as { video?: unknown; tag?: unknown }) : null, studio = sTarget();
+      const block = from && studio ? await videoEd.blockOf(studio.root, studio.disk, from.video, from.tag) : null;
+      const o = elementTool(sp.elements, payload.tool, a, payload.client, Date.now(), fileText, block);
+      if (o.dirty) { elementsSave(sp); setLibrary(sp.elements.items); render(); }
       reply(o.text, o.isError); logCall(payload, sp, o, t0);
     })();
     return;
@@ -1519,7 +1523,14 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
     if (!sp || !invoke || !canDisk(sp)) { reply('This workspace is not a folder on disk.', true); return; }
     void (async () => {
       const ov = overviewState(sp); await overviewDescriptions(sp);
-      const n = describe(ov.descriptions, payload.args?.items);
+      // Une case de la carte : le nom et le résumé attendent l'accord de l'utilisateur. Un élément de la vue d'ensemble : sa phrase s'affiche.
+      const all = (Array.isArray(payload.args?.items) ? payload.args.items : []) as { label?: unknown }[], boxes = all.filter((x) => typeof x?.label === 'string' && /^[a-z]:/.test(x.label));
+      if (boxes.length) {
+        if (!ideScreen.map.has(sp.source)) await ideScreen.structure(sp.source, true, () => ideLive(sp));
+        const r = ideScreen.map.offer(sp.source, boxes, payload.client); render();
+        if (boxes.length === all.length) { reply(`${r.kept.length} suggestion(s) shown on the map: they apply once the user accepts them.${r.unknown.length ? ` Unknown boxes: ${r.unknown.slice(0, 8).join(', ')} (use the ids printed by project_structure).` : ''}`, !r.kept.length && r.unknown.length > 0); return; }
+      }
+      const n = describe(ov.descriptions, all.filter((x) => !boxes.includes(x)));
       if (n) await invoke('store_put', { root: sp.source, name: 'descriptions.json', text: JSON.stringify(ov.descriptions, null, 1) });
       reply(n ? `${n} sentence(s) saved: the user reads them in IDE > Vue d'ensemble.` : 'Nothing saved: give items as {label, sentence}.', !n); render();
     })().catch((e) => reply(String(e), true));
@@ -2357,18 +2368,19 @@ async function overviewLoad(sp: Space): Promise<void> {
   } catch (e) { o.error = String(e); }
   o.loading = false; overviewAt.set(sp.id, Date.now()); if (st.tab === 'apercu') render();
 }
-/** « Voir en schéma » : la structure devient un schéma, gardé d'une fois sur l'autre avec tes retouches. */
-async function overviewSchema(sp: Space): Promise<void> {
-  await plugLoad(sp, 'rapports');
-  const def = pluginById('rapports'), state = sp.plug.data.get('rapports') as RState | undefined; if (!def || !state) return;
-  const flow = structureFlow(overviewOf(sp));
-  if (!state.reports.some((r) => r.title === flow.title)) {
-    def.handle(state, 'report_submit', flow as unknown as Record<string, unknown>, 'Vaultimate', Date.now());
-    const made = state.reports.find((r) => r.title === flow.title); if (made) made.ask = false;
-    plugSave(sp, 'rapports');
-  }
-  const r = state.reports.find((x) => x.title === flow.title); if (r) askClick(`${sp.id}|rapports|${r.id}`, false);
-}
+/* La carte du code : qui peut la détailler, et sa copie en schéma. */
+ideScreen.map.host = {
+  detailers: () => [...localDetailers, ...conns.filter((c) => c.kind !== 'generator').map((c) => ({ id: c.name, label: c.name, local: c.kind === 'api' && localUrl(c.url), how: c.kind === 'account' ? 'ton abonnement' : 'avec ta clé' }))],
+  send: (to, title, details) => humanJob({ title: title.slice(0, 160), details, to: to.id, cap: 'relire-code', space: cs().label }),
+  space: (root) => reals().find((x) => x.source === root)?.label ?? cs().label,
+  copy: (root) => {
+    const sp = reals().find((x) => x.source === root); if (!sp) return;
+    if (!envOn(APPS, appsOff, 'schema')) { toast(false, 'Installe d’abord « Schématisation ».'); st.tab = 'plugins'; render(); return; }
+    if (!inEnv(sp, 'schema')) { spaceEnvs[sp.id] = [...new Set([...envsOf(sp.id), 'schema'])]; saveEnvs(); }
+    void sch.run(sp, 'etat', { kind: 'code', path: '' }).then((r) => { sp.schema.ui.msg = r.fr; if (!r.isError) { sp.schema.ui.at = {}; schemaSave(sp); } st.tab = 'etat'; render(); }, (e) => toast(false, String(e)));
+  },
+  error: (t) => toast(false, t),
+};
 /* ---------- frise : glisser une barre ---------- */
 let barDrag: { bar: HTMLElement; id: string; part: 'move' | 'end'; x: number; width: number; left: number } | null = null;
 app.addEventListener('pointerdown', (ev) => {
@@ -2395,7 +2407,7 @@ app.addEventListener('click', (ev) => {
   const d = el.dataset, sp = cs();
   if (d.place) { const t = sp.project.tasks.find((x) => x.id === d.place); if (t) { t.start = t.due = dayOf(Date.now()); t.updated = Date.now(); projectSave(sp, 'tasks'); } }
   else if (d.ov) { const o = overviewState(sp); o.open = o.open === d.ov ? '' : d.ov; }
-  else if (d.ideSchema !== undefined) { void overviewSchema(sp); return; }
+  else if (d.ideSchema !== undefined) { ideScreen.openMap(sp.source); st.tab = 'code'; }
   else if (d.sheet) sheetOpen = sheetOpen === d.sheet ? '' : d.sheet;
   else if (d.sheetSave) {
     const box = el.closest<HTMLElement>('[data-sheet-of]'); if (!box) return;
@@ -3049,6 +3061,7 @@ function render(): void {
     if (view === 'lecteur') void videoLoad(cs());
     if (view === 'templates') void templatesLoad(cs());
     if (view === 'elements' || view === 'video') void elementsLoad(cs());
+    if (view === 'elements') queueMicrotask(() => mountElements(document.getElementById('el-page') ?? document));
     if (view === 'montage' || view === 'structure' || view === 'scenes' || view === 'templates' || view === 'soustitres') { void studioLoad(cs()); void montageLoad(cs()); }
     if (view === 'montage' || view === 'structure') void probeAll(cs());
     if ((view === 'visu' || view === 'montage' || view === 'structure') && !dv.tree && !dv.error.tree) void devLoad(cs(), 'tree');
@@ -3140,7 +3153,7 @@ app.addEventListener('keydown', (ev) => {
   if (b) { ev.preventDefault(); b.click(); }
 });
 app.addEventListener('click', (ev) => {
-  const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-mem],[data-team],[data-team-review],[data-app-add],[data-app-remove],[data-act],[data-pick],[data-mur],[data-tab],[data-folder],[data-entity],[data-note],[data-keep],[data-undo],[data-ok],[data-no],[data-gx],[data-check],[data-link-entity],[data-iaf],[data-perm-space],[data-types-space],[data-types-example],[data-perm-preset],[data-spuni],[data-open-env],[data-gh-toggle],[data-spenv],[data-env],[data-rail],[data-rside],[data-ndir],[data-space],[data-profile],[data-close],[data-dev-dir],[data-dev-file],[data-dev-refresh],[data-dev-sync],[data-vid-open],[data-vid-mark],[data-vid-range],[data-vid-range-cancel],[data-vid-kind],[data-vid-seek],[data-vid-done],[data-vid-del],[data-pal-open],[data-pal-pick],[data-sch-note],[data-sch-folder],[data-help-off],[data-visu-file],[data-cut-ok],[data-cut-mv],[data-cut-del],[data-cut-copy],[data-el-sel],[data-el-del],[data-el-type],[data-el-origin],[data-el-tag],[data-da-del],[data-job],[data-hub],[data-el-replay],[data-el-copy],[data-tpl-sel],[data-tpl-del],[data-tpl-copy],[data-node-del],[data-sc],[data-edge-del],[data-sn-copy],[data-task-move],[data-task-del],[data-msg-chan],[data-pk],[data-pk-mode],[data-simple],[data-demo],[data-rights],[data-rights-default],[data-feat-go],[data-feat-set],[data-dw-move],[data-dw-wide],[data-dw-on],[data-dw-auto],[data-dw-edit],[data-dw-reset],[data-env-reveal],[data-env-hide],[data-vault],[data-unvault],[data-ask-open],[data-ask-later],[data-ask-close],[data-ask-add],[data-cf],[data-cfnote],[data-guide]');
+  const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-mem],[data-team],[data-team-review],[data-app-add],[data-app-remove],[data-act],[data-pick],[data-mur],[data-tab],[data-folder],[data-entity],[data-note],[data-keep],[data-undo],[data-ok],[data-no],[data-gx],[data-check],[data-link-entity],[data-iaf],[data-perm-space],[data-types-space],[data-types-example],[data-perm-preset],[data-spuni],[data-open-env],[data-gh-toggle],[data-spenv],[data-env],[data-rail],[data-rside],[data-ndir],[data-space],[data-profile],[data-close],[data-dev-dir],[data-dev-file],[data-dev-refresh],[data-dev-sync],[data-vid-open],[data-vid-mark],[data-vid-range],[data-vid-range-cancel],[data-vid-kind],[data-vid-seek],[data-vid-done],[data-vid-del],[data-pal-open],[data-pal-pick],[data-sch-note],[data-sch-folder],[data-help-off],[data-visu-file],[data-cut-ok],[data-cut-mv],[data-cut-del],[data-cut-copy],[data-el-sel],[data-el-del],[data-el-type],[data-el-origin],[data-el-tag],[data-da-del],[data-job],[data-hub],[data-el-replay],[data-el-tune],[data-el-copy],[data-tpl-sel],[data-tpl-del],[data-tpl-copy],[data-node-del],[data-sc],[data-edge-del],[data-sn-copy],[data-task-move],[data-task-del],[data-msg-chan],[data-pk],[data-pk-mode],[data-simple],[data-demo],[data-rights],[data-rights-default],[data-feat-go],[data-feat-set],[data-dw-move],[data-dw-wide],[data-dw-on],[data-dw-auto],[data-dw-edit],[data-dw-reset],[data-env-reveal],[data-env-hide],[data-vault],[data-unvault],[data-ask-open],[data-ask-later],[data-ask-close],[data-ask-add],[data-cf],[data-cfnote],[data-guide]');
   if (!el) return;
   const d = el.dataset;
   if (d.askOpen) { askClick(d.askOpen, false); return; }
@@ -3210,7 +3223,8 @@ app.addEventListener('click', (ev) => {
   if (d.elType !== undefined) { cs().elements.type = d.elType; render(); return; }
   if (d.elOrigin !== undefined) { cs().elements.origin = d.elOrigin; render(); return; }
   if (d.elTag !== undefined) { cs().elements.tag = d.elTag; render(); return; }
-  if (d.elReplay !== undefined) { render(); return; }
+  if (d.elTune !== undefined) { const es = cs().elements, form = el.closest<HTMLElement>('[data-el-tune-form]'), cur = findElement(es.sel); if (form && cur) { const r = saveTuned(es, cur, readTune(form), HUMAN, Date.now()); if (typeof r === 'string') cs().notice = r; else { cs().notice = ''; es.sel = r.id; elementsSave(cs()); setLibrary(es.items); } render(); } return; }
+  if (d.elReplay !== undefined) { mountElements(document.getElementById('el-detail') ?? document, true); return; }
   if (d.elCopy) { const e = findElement(d.elCopy); if (e) copy(exportElement(e), 'Élément copié (JSON).'); return; }
   if (d.tplSel) { const t = cs().templates; t.sel = d.tplSel; t.values = {}; render(); return; }
   if (d.tplDel) { removeTemplate(cs().templates, d.tplDel); templatesSave(cs()); render(); return; }
@@ -3298,7 +3312,7 @@ app.addEventListener('click', (ev) => {
   else if (d.act === 'demo') { load(demoVault(), 'Ferme des Alizés', 'démonstration'); render(); }
   else if (d.act === 'sim') { startSim(); }
     else if (d.pick) { st.look = parseLook(d.pick); localStorage.setItem('vh-look', st.look); render(); }
-  else if (d.tab) { st.tab = d.tab as Tab; render(); }
+  else if (d.tab) { if (d.tab === 'video' && st.tab === 'video') videoEd.goHome(); st.tab = d.tab as Tab; render(); }
   else if (d.folder) { st.folder = st.folder === d.folder ? null : d.folder; render(); }
   else if (d.note) { st.note = { path: d.note, line: Number(d.line) || 0 }; st.tab = 'notes'; render(); }
   else if (d.entity) { st.entity = d.entity; if (d.goto) st.tab = 'faits'; render(); }
@@ -3579,7 +3593,7 @@ app.addEventListener('submit', (ev) => {
   if ('snForm' in f.dataset || 'seForm' in f.dataset) {
     ev.preventDefault();
     const layer = (f.dataset.snForm ?? f.dataset.seForm) as Layer, now = Date.now();
-    const r = 'snForm' in f.dataset ? addNode(sp.schema, { label: String(fd.get('label') ?? ''), kind: String(fd.get('kind') ?? ''), layer, by: HUMAN }, now) : addEdge(sp.schema, { from: String(fd.get('from') ?? ''), to: String(fd.get('to') ?? ''), label: String(fd.get('label') ?? ''), layer, by: HUMAN }, now);
+    const r = 'snForm' in f.dataset ? addNode(sp.schema, { label: String(fd.get('label') ?? ''), kind: String(fd.get('kind') ?? ''), layer, by: HUMAN, inside: f.dataset.inside || undefined }, now) : addEdge(sp.schema, { from: String(fd.get('from') ?? ''), to: String(fd.get('to') ?? ''), label: String(fd.get('label') ?? ''), layer, by: HUMAN }, now);
     sp.notice = typeof r === 'string' ? r : ''; if (typeof r !== 'string') schemaSave(sp); render();
     return;
   }
@@ -3602,7 +3616,7 @@ app.addEventListener('submit', (ev) => {
 
 app.addEventListener('input', (ev) => {
   const el = ev.target as HTMLInputElement;
-  if (el.dataset?.elQ !== undefined) { const es = cs().elements; es.q = el.value; const box = document.getElementById('el-list'); if (box) box.innerHTML = elementsListView(es); return; }
+  if (el.dataset?.elQ !== undefined) { const es = cs().elements; es.q = el.value; const box = document.getElementById('el-list'); if (box) { box.innerHTML = elementsListView(es); mountElements(box); } return; }
   if (el.dataset?.tplVal === undefined) return;
   const t = cs().templates, cur = t.items.find((x) => x.id === t.sel); if (!cur) return;
   t.values[el.dataset.tplVal] = el.value;

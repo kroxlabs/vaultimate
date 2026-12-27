@@ -27,7 +27,7 @@ const like = (re: RegExp) => (n: string): boolean => re.test(n);
 /** Tout ce que le Studio sait faire : sa fiche, plus les outils de médias qui n'y figurent pas. */
 const STUDIO_TOOLS = new Set([...toolsOf(STUDIO), 'rush_proxy', 'voice_say', 'music_make', 'studio_more']);
 /** Le parcours complet d'un film, donné d'emblée : rushes, montage, sous-titres, contrôle, livraison. */
-export const STUDIO_FIRST = ['consignes_read', 'storyboard_set', 'video_list', 'video_read', 'rush_check', 'video_transcribe', 'video_derush', 'video_edit', 'video_captions', 'video_view', 'video_sheet', 'video_platform_check', 'video_deliver', 'studio_more'];
+export const STUDIO_FIRST = ['consignes_read', 'storyboard_set', 'video_list', 'video_library', 'video_read', 'rush_check', 'video_transcribe', 'video_derush', 'video_edit', 'element_save', 'video_captions', 'video_view', 'video_sheet', 'video_platform_check', 'video_deliver', 'studio_more'];
 /** Le reste du Studio s'atteint par `studio_more`, sans peser dans chaque conversation. */
 export const isExtra = (tool: string): boolean => STUDIO_TOOLS.has(tool) && !STUDIO_FIRST.includes(tool);
 export interface ToolInfo { name: string; description: string; inputSchema: Record<string, unknown> }

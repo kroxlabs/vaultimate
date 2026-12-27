@@ -2,25 +2,19 @@
  *  - texte libre ou lié à un élément (police, graisse, interlignage, espacement, pastille de verre) ;
  *  - animation « flou vers net, mot par mot » : état de chaque mot calculé par textAnim.ts, dessiné ici ;
  *    à l'export, chaque mot devient une bande d'images (une par image du film) que ffmpeg pose au bon moment. */
-import { cssFamily, enterOf, findElement, setLoadedFonts, type Enter, type TexteSpec, type VerreSpec } from './elements';
-import { ANIM_FPS, animFrames, blurRGBA, isWordAnim, wordStarts, wordState, type WordState } from './textAnim';
+import { cssFamily, ease, findElement, setLoadedFonts, type Enter, type Mark, type TexteSpec, type VerreSpec } from './elements';
+import { ANIM_FPS, animFrames, blurRGBA, countText, markTime, spread, wordAnimOf, wordStarts, wordState, type WordState } from './textAnim';
 import type { Block, Drawn, WordSprite } from './video';
 
 export interface Box { x: number; y: number; w: number; h: number }
 interface Tok { w: string; hl: boolean; past?: boolean }
 /** Un mot placé : son texte, son bord gauche, le centre de sa ligne et sa largeur. */
-export interface Placed { text: string; hl: boolean; x: number; yc: number; wid: number }
-interface Look { font: string; spacing: string; color: string; hlColor: string; shadow: boolean; px: number; lh: number }
+export interface Placed { text: string; hl: boolean; x: number; yc: number; wid: number; line: number; /** posé sur un bloc plein : pas d'ombre */ flat?: boolean }
+interface Look { font: string; spacing: string; color: string; hlColor: string; shadow: boolean; px: number; lh: number; mark?: Mark }
 /** `t` : instant du film (animation mot par mot). `collect` : ne rien peindre, rendre la mise en page. `backdrop` : flouter le fond derrière une pastille de verre (aperçu). */
 export interface DrawOpts { t?: number; collect?: { placed: Placed[]; look: Look; box: Box }; backdrop?: boolean }
 type Ctx = CanvasRenderingContext2D & { letterSpacing?: string };
 const mkCanvas = (w: number, h: number): HTMLCanvasElement => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
-
-/** Animation d'entrée mot par mot d'un bloc, si son élément en porte une et que le bloc la garde. */
-export function wordAnimOf(b: Block): Enter | undefined {
-  const en = b.el && (b.in === 'fade' || b.in === 'slide-up') ? enterOf(findElement(b.el)) : undefined;
-  return isWordAnim(en) ? en : undefined;
-}
 
 /** Dessine un texte (cartouche comprise) centré sur x = W/2, à la hauteur voulue. Sert à l'aperçu et au rendu. */
 /** Images des calques, chargées par l'éditeur avant le dessin ou l'export (le dessin lui-même ne charge rien). */
@@ -48,7 +42,7 @@ export function drawText(ctx: CanvasRenderingContext2D, b: Block, W: number, H: 
   const max = W * 0.86;
   const lines: Tok[][] = [];
   const wid = (l: Tok[]): number => ctx.measureText(l.map((t) => t.w).join(' ')).width;
-  for (const part of b.text.split('\n')) {
+  for (const part of spread(b.text).split('\n')) {
     // [[mot]] : mot mis en valeur (karaoké)
     const toks: Tok[] = part.split(' ').filter((x) => x !== '').flatMap((w): Tok[] => { const m = /^(.*?)\[\[(.+?)\]\](.*)$/.exec(w); if (m) return [{ w: m[1] + m[2] + m[3], hl: true }]; const q = /^(.*?)\{\{(.+?)\}\}(.*)$/.exec(w); return q ? [{ w: q[1] + q[2] + q[3], hl: false, past: true }] : [{ w, hl: false }]; });
     let cur: Tok[] = [];
@@ -58,24 +52,27 @@ export function drawText(ctx: CanvasRenderingContext2D, b: Block, W: number, H: 
   const lh = px * (ts?.lineHeight ?? 1.22), tw = Math.max(...lines.map(wid)), pad = px * 0.35;
   const w = Math.min(W, tw + pad * 2.4), h = lines.length * lh + pad, x = (W - w) / 2, y = b.y * H - h / 2;
   const space = ctx.measureText(' ').width;
-  const look: Look = { font, spacing: `${lsp}px`, color: b.color, hlColor: b.hl || '#ffd43b', shadow: !gl && !b.bg, px, lh };
+  const look: Look = { font, spacing: `${lsp}px`, color: b.color, hlColor: ts?.mark ? (ts.mark.kind === 'bloc' ? ts.mark.ink : b.color) : b.hl || '#ffd43b', shadow: !gl && !b.bg, px, lh, ...(ts?.mark ? { mark: { ...ts.mark, color: b.hl || ts.mark.color } } : {}) };
   // Mise en page des mots (animation mot par mot) : mêmes positions que le dessin ligne par ligne.
   const placed: Placed[] = [];
-  const wantWords = opts.collect || (opts.t !== undefined && wordAnimOf(b));
+  const en = opts.t !== undefined || opts.collect ? wordAnimOf(b) : undefined, wantWords = opts.collect || en || ts?.mark;
+  const allMarked = !!ts?.mark && !lines.some((l) => l.some((t) => t.hl));
   if (wantWords) {
     lines.forEach((l, i) => {
       let cx = W / 2 - wid(l) / 2;
-      for (const t of l) { const ww = ctx.measureText(t.w).width; placed.push({ text: t.w, hl: t.hl, x: cx, yc: y + pad / 2 + lh * (i + 0.5), wid: ww }); cx += ww + space; }
+      // Un chiffre qui défile est un seul morceau : « 1 240 € » ne se compte pas en deux fois.
+      const toks = en?.kind === 'compteur' ? [{ w: l.map((t) => t.w).join(' '), hl: l.some((t) => t.hl) }] : l;
+      for (const t of toks) { const ww = ctx.measureText(t.w).width, hl = t.hl || allMarked; placed.push({ text: t.w, hl, x: cx, yc: y + pad / 2 + lh * (i + 0.5), wid: ww, line: i, ...(hl && ts?.mark?.kind === 'bloc' ? { flat: true } : {}) }); cx += ww + space; }
     });
   }
   if (opts.collect) { opts.collect.placed = placed; opts.collect.look = look; opts.collect.box = { x, y, w, h }; return { x, y, w, h }; }
   if (gl) glass(ctx, b, gl, { x, y, w, h }, kx, !!opts.backdrop);
   else if (b.bg) { ctx.fillStyle = b.bg; ctx.beginPath(); ctx.roundRect(x, y, w, h, px * 0.25); ctx.fill(); }
   else { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = px * 0.18; }
-  const en = opts.t !== undefined ? wordAnimOf(b) : undefined;
-  if (en) {
-    const k = Math.min(W, H) / 1080, starts = wordStarts(b, placed.length, en);
-    placed.forEach((p, i) => paintWord(ctx, p, wordState(en, starts[i], opts.t as number, k), look, 0, 0));
+  if (en || look.mark) {
+    const k = Math.min(W, H) / 1080, t = opts.t as number, starts = en ? wordStarts(b, placed.length, en, placed.map((p) => p.line)) : [];
+    if (look.mark) for (const m of marksOf(placed, look)) paintMark(ctx, m, look.mark, en ? markAt(en, look.mark, starts[m.first]!, t) : 1, 0, 0);
+    placed.forEach((p, i) => paintWord(ctx, p, en ? wordState(en, starts[i], t, k) : DONE, look, 0, 0));
   } else lines.forEach((l, i) => {
     if (!l.some((t) => t.hl || t.past)) { ctx.fillStyle = b.color; ctx.fillText(l.map((t) => t.w).join(' '), W / 2, y + pad / 2 + lh * (i + 0.5)); return; }
     ctx.textAlign = 'left';
@@ -109,14 +106,33 @@ function glass(ctx: CanvasRenderingContext2D, b: Block, gl: VerreSpec, r: Box, k
 }
 
 /* ---------- mots animés ---------- */
+const DONE: WordState = { alpha: 1, blur: 0, dy: 0 };
+interface MarkBox extends Box { first: number }
+/** Une mise en valeur par suite de mots marqués, ligne par ligne. */
+function marksOf(placed: Placed[], look: Look): MarkBox[] {
+  const out: MarkBox[] = [], px = look.px, block = look.mark!.kind === 'bloc';
+  placed.forEach((p, i) => {
+    if (!p.hl) return;
+    const prev = placed[i - 1], cur = out.at(-1), end = p.x + p.wid;
+    if (cur && prev?.hl && prev.line === p.line) { cur.w = end + (block ? px * 0.1 : 0) - cur.x; return; }
+    out.push(block ? { first: i, x: p.x - px * 0.1, y: p.yc - px * 0.62, w: p.wid + px * 0.2, h: px * 1.24 } : { first: i, x: p.x, y: p.yc + px * 0.56, w: p.wid, h: Math.max(2, px * 0.065) });
+  });
+  return out;
+}
+const markAt = (en: Enter, mark: Mark, start: number, t: number): number => { const m = markTime(en, mark.kind); return ease(en.curve, Math.max(0, Math.min(1, (t - start - m.delay) / m.dur))); };
+function paintMark(ctx: CanvasRenderingContext2D, m: Box, mark: Mark, p: number, ox: number, oy: number): void {
+  if (p <= 0.002) return;
+  ctx.save(); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.fillStyle = mark.color; ctx.beginPath();
+  ctx.roundRect(ox + m.x, oy + m.y, Math.max(1, m.w * p), m.h, Math.min(m.h / 2, mark.kind === 'bloc' ? m.h * 0.12 : m.h)); ctx.fill(); ctx.restore();
+}
 const cache = new Map<string, { cv: HTMLCanvasElement; m: number }>();
 /** Un mot flou, mis en mémoire (flou arrondi au demi-pixel : peu de variantes). */
 function blurredWord(p: Placed, look: Look, blur: number): { cv: HTMLCanvasElement; m: number } {
-  const key = `${look.font}|${look.spacing}|${p.text}|${p.hl ? look.hlColor : look.color}|${look.shadow}|${blur}`;
+  const key = `${look.font}|${look.spacing}|${p.text}|${p.hl ? look.hlColor : look.color}|${look.shadow && !p.flat}|${blur}`;
   const had = cache.get(key); if (had) return had;
   const m = Math.ceil(blur * 3 + look.px * 0.5 + 2), cv = mkCanvas(p.wid + 2 * m, look.lh + 2 * m), c = cv.getContext('2d')! as Ctx;
   c.font = look.font; c.textAlign = 'left'; c.textBaseline = 'middle'; c.letterSpacing = look.spacing; c.fillStyle = p.hl ? look.hlColor : look.color;
-  if (look.shadow) { c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = look.px * 0.18; }
+  if (look.shadow && !p.flat) { c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = look.px * 0.18; }
   c.fillText(p.text, m, m + look.lh / 2);
   const img = c.getImageData(0, 0, cv.width, cv.height);
   c.putImageData(new ImageData(blurRGBA(img.data, cv.width, cv.height, blur) as unknown as Uint8ClampedArray<ArrayBuffer>, cv.width, cv.height), 0, 0);
@@ -130,8 +146,12 @@ function paintWord(ctx: CanvasRenderingContext2D, p: Placed, st: WordState, look
   ctx.save(); ctx.globalAlpha *= Math.min(1, st.alpha);
   if (st.blur <= 0) {
     ctx.font = look.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; c2.letterSpacing = look.spacing; ctx.fillStyle = p.hl ? look.hlColor : look.color;
-    if (look.shadow) { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = look.px * 0.18; }
-    ctx.fillText(p.text, ox + p.x, oy + p.yc + st.dy);
+    if (look.shadow && !p.flat) { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = look.px * 0.18; } else { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; }
+    const h = look.px * 1.3; let x = ox + p.x, text = p.text;
+    // Rideau : le mot monte depuis un bord net, juste sous sa ligne.
+    if (st.hidden) { ctx.beginPath(); ctx.rect(x - look.px, oy + p.yc - h * 1.5, p.wid + look.px * 2, h * 2); ctx.clip(); }
+    if (st.count !== undefined) { text = countText(p.text, st.count); x += (p.wid - ctx.measureText(text).width) / 2; }
+    ctx.fillText(text, x, oy + p.yc + st.dy + (st.hidden ?? 0) * h);
   } else {
     const { cv, m } = blurredWord(p, look, st.blur);
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; // l'ombre est dans l'image du mot
@@ -190,9 +210,17 @@ export function drawWordSprites(b: Block, W: number, H: number): WordSprite[] {
   const en = wordAnimOf(b); if (!en) return [];
   const probe = mkCanvas(W, H), got: DrawOpts['collect'] = { placed: [], look: undefined as unknown as Look, box: { x: 0, y: 0, w: 0, h: 0 } };
   drawText(probe.getContext('2d')!, b, W, H, { collect: got });
-  const { placed, look } = got, k = Math.min(W, H) / 1080, starts = wordStarts(b, placed.length, en), stop = b.start + b.dur;
-  const m = Math.ceil(en.blur * k * 3 + look.px * 0.5 + en.rise * k + 4), fh = Math.ceil(look.lh + 2 * m);
+  const { placed, look } = got, k = Math.min(W, H) / 1080, starts = wordStarts(b, placed.length, en, placed.map((p) => p.line)), stop = b.start + b.dur;
+  const m = Math.ceil(en.blur * k * 3 + look.px * (en.kind === 'compteur' ? 0.2 : 0.5) + en.rise * k + 4), fh = Math.ceil(look.lh + 2 * m);
   const out: WordSprite[] = [];
+  // Les mises en valeur d'abord : les mots se posent dessus.
+  if (look.mark) for (const box of marksOf(placed, look)) {
+    const { delay, dur } = markTime(en, look.mark.kind), from = starts[box.first]! + delay, n0 = Math.round(from * ANIM_FPS); if (n0 / ANIM_FPS >= stop) continue;
+    const mh = Math.ceil(box.h) + 4, X0 = Math.floor(box.x) - 1, Y0 = Math.floor(box.y) - 1, frames = Math.min(Math.floor(16000 / mh), Math.ceil(dur * ANIM_FPS) + 2), step = Math.max(1, Math.ceil((dur * ANIM_FPS + 1) / (frames - 1)));
+    const strip = mkCanvas(Math.ceil(box.w) + 4, mh * frames), sc = strip.getContext('2d')!;
+    for (let f = 0; f < frames; f++) paintMark(sc, box, look.mark, f === frames - 1 ? 1 : markAt(en, look.mark, starts[box.first]!, (n0 + f * step) / ANIM_FPS), -X0, f * mh - Y0);
+    out.push({ png: strip.toDataURL('image/png'), x: X0, y: Y0, start: n0 / ANIM_FPS, frames, fh: mh, step });
+  }
   placed.forEach((p, i) => {
     if (starts[i] >= stop) return;
     const n0 = Math.round(starts[i] * ANIM_FPS);
@@ -201,7 +229,7 @@ export function drawWordSprites(b: Block, W: number, H: number): WordSprite[] {
     const fw = Math.ceil(p.wid + 2 * m), X0 = Math.floor(p.x - m), Y0 = Math.floor(p.yc - fh / 2);
     const strip = mkCanvas(fw, fh * frames), sc = strip.getContext('2d')!;
     for (let f = 0; f < frames; f++) {
-      const last = f === frames - 1, st: WordState = last ? { alpha: 1, blur: 0, dy: 0 } : wordState(en, starts[i], (n0 + f * step) / ANIM_FPS, k);
+      const last = f === frames - 1, st: WordState = last ? DONE : wordState(en, starts[i], (n0 + f * step) / ANIM_FPS, k);
       sc.save(); sc.beginPath(); sc.rect(0, f * fh, fw, fh); sc.clip();
       paintWord(sc, p, st, look, -X0, f * fh - Y0);
       sc.restore();
