@@ -27,7 +27,7 @@ const FAMILY: Record<ToolId, (n: string) => boolean> = {
   projet: (n) => /^(task|message|feature|brief|decision|report|review)_/.test(n),
   schema: (n) => /^(schema|diagram)_/.test(n),
   vault: (n) => ['vault_overview', 'ask', 'fact', 'explain', 'query', 'list_conflicts', 'search_notes', 'read_note', 'attachment_read', 'propose_edit', 'proposal_status', 'entity', 'kind_list'].includes(n),
-  ide: (n) => /^(dev|worktree|claim|code)_|^project_structure$/.test(n),
+  ide: (n) => /^(dev|worktree|claim|code)_|^project_(structure|describe)$/.test(n),
 };
 export function toolsFor(all: ToolDef[], capId: string, allowed: ToolId[]): ToolDef[] {
   const kind = capOf(capId), tools = kind ? [kind.tool] : allowed;

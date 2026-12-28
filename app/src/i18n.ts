@@ -9,6 +9,8 @@
 export type Lang = 'fr' | 'en' | 'es' | 'de' | 'pt';
 export const LANGS: [Lang, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['de', 'Deutsch'], ['pt', 'Português']];
 const LOCALES: Record<Lang, string> = { fr: 'fr-FR', en: 'en-US', es: 'es-ES', de: 'de-DE', pt: 'pt-BR' };
+/** Le nom de la langue, pour demander à une IA d'écrire dans celle de la personne. */
+export const LANG_NAME: Record<Lang, string> = { fr: 'français', en: 'anglais', es: 'espagnol', de: 'allemand', pt: 'portugais du Brésil' };
 const KEY = 'vh-lang';
 export const isLang = (v: unknown): v is Lang => LANGS.some(([l]) => l === v);
 
@@ -67,13 +69,17 @@ export function translator(dict: Record<string, string>, plural = true): (text: 
     // « 3 choses à faire » : le nombre, puis le reste.
     const count = /^(\d[\d\s.,]*) (.+)$/su.exec(text);
     if (count) { const v = one(count[2]!, depth + 1); if (v !== count[2]) return `${count[1]} ${v}`; }
+    // Un séparateur laissé à la fin, avant un bouton.
+    const tail = /^(.+?)(\s*[·:])$/su.exec(text); if (tail) { const v = one(tail[1]!, depth + 1); if (v !== tail[1]) return v + tail[2]!; }
     // Une suite « a · b · c » : chaque élément à part.
     if (text.includes(' · ')) return text.split(' · ').map((x) => one(x, depth + 1)).join(' · ');
-    const lead = /^([·›→✓○⚠↻+:.,;\-–()\s]+)(.+)$/su.exec(text) ?? null;
+    const lead = /^([·›→✓✗○⚠↻+:.,;\-–()\s]+)(.+)$/su.exec(text) ?? null;
     if (lead) return lead[1] + one(lead[2]!, depth + 1);
     // Plusieurs phrases collées : traduites seulement si on les connaît toutes, pour ne pas mélanger deux langues.
     const parts = text.split(/(?<=[.!?])\s+/);
     if (parts.length > 1 && depth < 2) { const out = parts.map((x) => one(x, depth + 1)); if (out.every((x, i) => x !== parts[i])) return out.join(' '); }
+    // Une phrase connue, terminée ici par un point.
+    if (/[^.]\.$/su.test(text)) { const s = text.slice(0, -1), v = one(s, depth + 1); if (v !== s) return `${v}.`; }
     return text;
   };
   return (text) => {

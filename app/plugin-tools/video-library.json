@@ -1,0 +1,18 @@
+[
+ {
+  "name": "video_library",
+  "description": "\"Sort my videos\": folders (brand or project), state, names, archive. No changes = list. Applied at once, undoable; nothing is ever deleted.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "folder": { "type": "string", "description": "list only this folder (\"\" = unsorted)" },
+    "state": { "type": "string", "enum": ["brouillon", "a-finir", "prete", "publiee"] },
+    "q": { "type": "string" },
+    "archived": { "type": "boolean" },
+    "changes": { "type": "array", "description": "all or nothing", "items": { "type": "object", "properties": { "id": { "type": "string" }, "folder": { "type": "string" }, "state": { "type": "string" }, "name": { "type": "string" }, "archived": { "type": "boolean" } }, "required": ["id"] } }
+   },
+   "additionalProperties": false
+  },
+  "annotations": { "title": "Sort the videos", "readOnlyHint": false, "destructiveHint": false }
+ }
+]

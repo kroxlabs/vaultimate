@@ -3,7 +3,7 @@
 export interface Out { text: string; isError: boolean; images?: { mime: string; data: string }[] }
 interface Task { id: string; tool: string; started: number; done?: Out; read: boolean; p: Promise<Out> }
 
-export const SLOW_TOOLS = ['video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'reference_text', 'audio_inspect', 'video_derush', 'media_quality', 'media_sync', 'video_reframe', 'reference_analyse', 'video_variant', 'reference_look'];
+export const SLOW_TOOLS = ['video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'reference_text', 'audio_inspect', 'video_derush', 'video_captions', 'video_transcribe', 'media_quality', 'media_sync', 'video_reframe', 'reference_analyse', 'video_variant', 'reference_look'];
 export const LIMIT_MS = 20_000, WAIT_MAX_MS = 25_000, KEEP = 20;
 
 const sleep = (ms: number): Promise<'late'> => new Promise((r) => setTimeout(() => r('late'), ms));

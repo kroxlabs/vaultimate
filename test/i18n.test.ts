@@ -32,6 +32,12 @@ test('langue : une terminaison française ne se colle pas au mot traduit', () =>
 test('langue : un modèle sans mots n’attrape rien, une suite se traduit élément par élément', () => {
   assert.equal(tr('mon titre · Accueil'), 'mon titre · Home');
 });
+test('langue : un signe devant ou un point final ne bloque pas la traduction', () => {
+  assert.equal(tr('✗ Accueil'), '✗ Home');
+  assert.equal(tr('✓ 12 notes.'), '✓ 12 notes in total.');
+  assert.equal(tr('Accueil ·'), 'Home ·');
+  assert.equal(tr('Rien de connu.'), 'Rien de connu.');
+});
 test('langue : un texte coupé par du gras retrouve ses morceaux', () => {
   assert.equal(tr('Ouvert par '), 'Opened by ');
 });

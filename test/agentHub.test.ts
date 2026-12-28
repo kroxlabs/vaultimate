@@ -117,3 +117,8 @@ test('boucle : arrêt demandé, refus, trop de tours', async () => {
   assert.equal((await runAgent({ ...base, chat: async () => ({ stop_reason: 'refusal', content: [] }), halt: () => '' })).ok, false);
   assert.match((await runAgent({ ...base, chat: async () => ({ stop_reason: 'pause_turn', content: [] }), halt: () => '', maxTurns: 3 })).text, /3 tours/);
 });
+
+test('« Détailler » : l’IA réveillée pour relire du code peut lire la carte et proposer des noms', () => {
+  const all = ['project_structure', 'project_describe', 'video_edit'].map((name) => ({ name, description: '', inputSchema: {} })) as ToolDef[];
+  assert.deepEqual(toolsFor(all, 'relire-code', []).map((t) => t.name), ['project_structure', 'project_describe']);
+});

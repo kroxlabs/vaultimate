@@ -15,11 +15,11 @@ export interface Opts {
   padIn: number; padOut: number;
   /** Un morceau gardé plus court que ça, entre deux coupes, est du bruit : on le retire aussi. */
   minKeep: number;
-  retakes: boolean; fillers: boolean;
+  silences: boolean; retakes: boolean; fillers: boolean;
   /** Quelle prise garder parmi plusieurs de la même phrase : `last` (la dernière, d'origine) ou `best` (la plus complète et la plus nette à l'oreille du texte). */
   pick: 'last' | 'best';
 }
-export const DEFAULTS: Opts = { mode: 'face', maxPause: 0.5, padIn: 0.08, padOut: 0.15, minKeep: 0.5, retakes: true, fillers: true, pick: 'last' };
+export const DEFAULTS: Opts = { mode: 'face', maxPause: 0.5, padIn: 0.08, padOut: 0.15, minKeep: 0.5, silences: true, retakes: true, fillers: true, pick: 'last' };
 export interface Plan { duration: number; removed: Removed[]; keep: Span[]; saved: number }
 
 const r2 = (n: number): number => Math.round(n * 100) / 100;
@@ -83,7 +83,7 @@ export function planDerush(duration: number, silences: Span[], freezes: Span[], 
   const o: Opts = { ...DEFAULTS, ...opts };
   const raw: Removed[] = [];
   // Silences : la zone retirée laisse `padOut` après la fin de la parole et `padIn` avant sa reprise.
-  const quiet = o.mode === 'screen' && freezes.length ? intersect(silences, freezes) : silences;
+  const quiet = !o.silences ? [] : o.mode === 'screen' && freezes.length ? intersect(silences, freezes) : silences;
   for (const s of quiet) {
     if (len(s) < o.maxPause) continue;
     const why: Why = o.mode === 'screen' ? 'gel' : s.from < 0.05 ? 'début' : s.to > duration - 0.05 ? 'fin' : 'silence';
@@ -167,7 +167,7 @@ export function derushText(src: string, plan: Plan, applied: boolean, notes: str
   if (by.size) lines.push(`By reason: ${[...by].map(([w, s]) => `${w} ${r2(s)}s`).join(', ')}.`);
   lines.push(...plan.removed.slice(0, 40).map((r, i) => `${i + 1}. ${clock(r.from)}–${clock(r.to)} (${r2(len(r))}s) ${r.why}: ${r.note}`));
   if (plan.removed.length > 40) lines.push(`… ${plan.removed.length - 40} more.`);
-  if (applied) lines.push('Every cut can be undone: the film was versioned before (video_version) and the human can undo in the editor. To bring one passage back: video_edit add {src, from: <start in the source>, dur} after the block that precedes it.');
+  if (applied) lines.push('Every cut can be undone: the film was versioned before (video_version) and the human can undo in the editor. Each cut is listed in the editor with its reason; put one back with video_derush {id, restore:[numbers]} (restore:[] lists them).');
   if (checks.length) lines.push(`CHECK (${checks.length} problem(s), look before keeping):`, ...checks.slice(0, 20).map((c) => `- ${c}`));
   else if (plan.removed.length) lines.push('Check: no cut falls inside a word of the transcript you gave.');
   lines.push(...notes);

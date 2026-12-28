@@ -25,12 +25,16 @@ export const cssFamily = (family: string): string => (loadedFonts.includes(famil
 
 export type Curve = [number, number, number, number];
 export const DEFAULT_CURVE: Curve = [0.22, 1, 0.36, 1];
-export const ENTER_KINDS = [['flou-mot', 'Flou vers net, mot par mot'], ['flou', 'Flou vers net'], ['monte', 'Montée'], ['fondu', 'Fondu']] as const;
+export const ENTER_KINDS = [['rideau', 'Mots qui montent derrière un bord net'], ['flou-mot', 'Flou vers net, mot par mot'], ['lignes', 'Une ligne après l’autre'], ['compteur', 'Chiffre qui défile jusqu’à sa valeur'], ['flou', 'Flou vers net'], ['monte', 'Montée'], ['fondu', 'Fondu']] as const;
+/** Mise en valeur des [[mots]] (ou de tout le texte s'il n'y en a pas) : un trait dessous, ou un bloc plein derrière, qui se dessine de gauche à droite. */
+export interface Mark { kind: 'trait' | 'bloc'; color: string; /** couleur des mots posés sur le bloc */ ink: string }
 export interface Enter { kind: (typeof ENTER_KINDS)[number][0]; blur: number; rise: number; dur: number; stagger: number; curve: Curve }
 export interface Font { family: string; weight: number }
-export interface TexteSpec { font: Font; size: number; color: string; bg: string; lineHeight: number; letterSpacing: number; y?: number; enter?: Enter; enterRef?: string }
-export interface TransSpec { kind: 'flou'; radius: number; dur: number; curve: Curve }
-export interface VerreSpec { radius: number; blur: number; /** fenêtre (plan vidéo/image) : marge autour du média, part de la largeur (0 à 0,3) */ inset: number; fill: string; border: { color: string; width: number }; shadow: { blur: number; y: number; color: string }; label: { font: Font; size: number; color: string } }
+export interface TexteSpec { font: Font; size: number; color: string; bg: string; lineHeight: number; letterSpacing: number; y?: number; enter?: Enter; enterRef?: string; mark?: Mark }
+/** Passage d'un plan à l'autre : son nom, et la transition du moteur qui le joue. */
+export const PASSES: Record<string, string> = { flou: 'flou', fondu: 'fade', noir: 'fadeblack', glisse: 'smoothleft' };
+export interface TransSpec { kind: 'flou' | 'fondu' | 'noir' | 'glisse'; radius: number; dur: number; curve: Curve }
+export interface VerreSpec { radius: number; blur: number; /** fenêtre (plan vidéo/image) : marge autour du média, part de la largeur (0 à 0,3) */ inset: number; fill: string; border: { color: string; width: number }; shadow: { blur: number; y: number; color: string }; label: { font: Font; size: number; color: string }; enter?: Enter }
 export interface SonSpec { src: string; volume: number; fadeIn: number; fadeOut: number }
 export type Spec = TexteSpec | Enter | TransSpec | VerreSpec | SonSpec;
 export interface Element {
@@ -40,6 +44,8 @@ export interface Element {
   origin: Origin; by: string; license: string; source: string; updated: number;
   /** Quand l'utiliser : aide l'IA à choisir. */
   use?: string;
+  /** Texte d'exemple : montre comment l'écrire ([[mot]] mis en valeur, une ligne par point…). */
+  sample?: string;
   spec: Spec;
 }
 
@@ -101,17 +107,23 @@ function parseSpec(type: ElType, raw: unknown, errs: string[]): Spec {
     const s: TexteSpec = { font: parseFont(o.font, errs, 'spec', { family: 'Inter', weight: 600 }), size: range(o, 'size', 0.02, 0.3, 0.06, errs, 'spec'), color: hex('color', '#F4F4F2', 'spec'), bg: o.bg === '' ? '' : hex('bg', '', 'spec'), lineHeight: range(o, 'lineHeight', 0.8, 2.5, 1.22, errs, 'spec'), letterSpacing: range(o, 'letterSpacing', -0.1, 0.5, 0, errs, 'spec') };
     if (o.y !== undefined) s.y = range(o, 'y', 0, 1, 0.5, errs, 'spec');
     if (e) s.enter = e; if (typeof o.enterRef === 'string' && o.enterRef.trim()) s.enterRef = clip(o.enterRef, 80);
+    if (isObj(o.mark)) {
+      const m = o.mark, mk = color(m.color ?? '#F4F4F5'), ink = color(m.ink ?? '#050507');
+      if (m.kind !== 'trait' && m.kind !== 'bloc') errs.push('spec.mark.kind doit être : trait, bloc'); else if (!mk || !ink) errs.push('spec.mark : couleurs #RRGGBB'); else s.mark = { kind: m.kind, color: mk, ink };
+    } else if (o.mark) errs.push('spec.mark : objet {kind: trait|bloc, color, ink}');
     return s;
   }
   if (type === 'animation') return parseEnter(o, errs, 'spec') ?? { kind: 'fondu', blur: 0, rise: 0, dur: 0.6, stagger: 0, curve: [...DEFAULT_CURVE] };
   if (type === 'transition') {
-    if (o.kind !== undefined && o.kind !== 'flou') errs.push('spec.kind : « flou » est la seule transition décrite pour l’instant');
-    return { kind: 'flou', radius: range(o, 'radius', 0, 80, 24, errs, 'spec'), dur: range(o, 'dur', 0.1, 2, 0.35, errs, 'spec'), curve: parseCurve(o.curve, errs, 'spec') };
+    if (o.kind !== undefined && !(String(o.kind) in PASSES)) errs.push(`spec.kind doit être : ${Object.keys(PASSES).join(', ')}`);
+    return { kind: (String(o.kind ?? 'flou') in PASSES ? String(o.kind ?? 'flou') : 'flou') as TransSpec['kind'], radius: range(o, 'radius', 0, 80, 24, errs, 'spec'), dur: range(o, 'dur', 0.1, 2, 0.35, errs, 'spec'), curve: parseCurve(o.curve, errs, 'spec') };
   }
   if (type === 'verre') {
     const b = isObj(o.border) ? o.border : {}, sh = isObj(o.shadow) ? o.shadow : {}, lb = isObj(o.label) ? o.label : {};
     const sub = (m: Record<string, unknown>, k: string, d: string, label: string): string => { if (m[k] === undefined) return d; const c = color(m[k]); if (!c) errs.push(`${label}.${k} : couleur #RRGGBB (ou #RRGGBBAA)`); return c ?? d; };
+    const e = parseEnter(o.enter, errs, 'spec.enter'); if (e && e.kind !== 'monte' && e.kind !== 'fondu') errs.push('spec.enter.kind d’un verre : monte ou fondu');
     return {
+      ...(e ? { enter: e } : {}),
       radius: range(o, 'radius', 0, 200, 14, errs, 'spec'), blur: range(o, 'blur', 0, 80, 18, errs, 'spec'), inset: range(o, 'inset', 0, 0.3, 0.06, errs, 'spec'), fill: hex('fill', '#F4F4F21F', 'spec'),
       border: { color: sub(b, 'color', '#F4F4F233', 'spec.border'), width: range(b, 'width', 0, 8, 1, errs, 'spec.border') },
       shadow: { blur: range(sh, 'blur', 0, 80, 24, errs, 'spec.shadow'), y: range(sh, 'y', -40, 40, 8, errs, 'spec.shadow'), color: sub(sh, 'color', '#0B0B0F66', 'spec.shadow') },
@@ -137,7 +149,7 @@ export function parseElement(raw: unknown, meta: { by: string; origin: Origin; n
   if (!type) return errs.join('\n');
   const spec = parseSpec(type, raw.spec, errs);
   if (errs.length) return `Élément refusé (rien n'a été enregistré) :\n- ${errs.join('\n- ')}`;
-  return { v: ELEMENT_FORMAT, id: meta.id ?? `e${meta.now.toString(36)}${(seq++).toString(36)}`, name, type, category, tags, origin: meta.origin, by: meta.by, license: clip(raw.license, 80), source: clip(raw.source, 200), updated: meta.now, ...(clip(raw.use, 200) ? { use: clip(raw.use, 200) } : {}), spec };
+  return { v: ELEMENT_FORMAT, id: meta.id ?? `e${meta.now.toString(36)}${(seq++).toString(36)}`, name, type, category, tags, origin: meta.origin, by: meta.by, license: clip(raw.license, 80), source: clip(raw.source, 200), updated: meta.now, ...(clip(raw.use, 200) ? { use: clip(raw.use, 200) } : {}), ...(clip(raw.sample, 120) ? { sample: clip(raw.sample, 120) } : {}), spec };
 }
 
 /* ---------- livrés avec Vaultimate (lecture seule) ---------- */
@@ -146,7 +158,30 @@ const mk = (id: string, name: string, type: ElType, category: string, tags: stri
   if (typeof e === 'string') throw new Error(`élément livré invalide : ${e}`);
   return e;
 };
+const INK = '#F4F4F5', NIGHT = '#050507', GREY = '#A1A1AA', inter = (weight: number): Font => ({ family: 'Inter', weight });
+const ship = (id: string, name: string, type: ElType, category: string, tags: string[], use: string, sample: string, spec: unknown): Element => ({ ...mk(id, name, type, category, tags, spec, use), sample });
+/** Fond nuit, encre claire, gris, un plan clair pour le contraste ; l'orange est réservé au problème. Rien ne rebondit, rien ne clignote. */
 export const SHIPPED: Element[] = [
+  ship('va-titre', 'Grand titre', 'texte', 'Titres', ['titre', 'accroche'], 'La première image : une accroche de 2 à 6 mots.', 'Tout ton projet, au même endroit', { font: inter(600), size: 0.1, color: INK, lineHeight: 1.06, letterSpacing: -0.035, y: 0.45, enter: { kind: 'rideau', dur: 0.7, stagger: 0.07 } }),
+  ship('va-phrase', 'Phrase à la voix', 'texte', 'Titres', ['phrase', 'voix'], 'Une phrase dite par la voix : chaque mot devient net quand il est prononcé.', 'Chaque mot arrive quand il est dit', { font: inter(600), size: 0.066, color: INK, lineHeight: 1.2, letterSpacing: -0.02, y: 0.5, enter: { kind: 'flou-mot', blur: 10, rise: 8, dur: 0.5, stagger: 0.09 } }),
+  ship('va-liste', 'Liste qui se pose', 'texte', 'Titres', ['liste', 'points'], 'Deux à quatre points courts, un par ligne.', 'Tes notes\nTes vidéos\nTes idées', { font: inter(600), size: 0.07, color: INK, lineHeight: 1.45, letterSpacing: -0.025, y: 0.5, enter: { kind: 'lignes', rise: 26, blur: 4, dur: 0.6, stagger: 0.28 } }),
+  ship('va-chapitre', 'Chapitre', 'texte', 'Titres', ['chapitre', 'repere'], 'Annoncer une partie, petit, en haut de l’image.', 'Première étape', { font: inter(500), size: 0.036, color: GREY, y: 0.12, enter: { kind: 'fondu', dur: 0.5 }, mark: { kind: 'trait', color: GREY } }),
+  ship('va-chiffre', 'Chiffre qui défile', 'texte', 'Données', ['chiffre', 'preuve'], 'Un seul chiffre fort, seul à l’écran ; il défile jusqu’à sa valeur.', '1 240 €', { font: inter(600), size: 0.17, color: INK, lineHeight: 1.1, letterSpacing: -0.05, y: 0.44, enter: { kind: 'compteur', dur: 1.1, curve: [0.16, 1, 0.3, 1] } }),
+  ship('va-surligne', 'Mots sur bloc clair', 'texte', 'Mise en valeur', ['mot-cle', 'contraste'], 'Faire ressortir un ou deux mots de la phrase.', 'Range tout en [[une phrase]]', { font: inter(600), size: 0.078, color: INK, lineHeight: 1.35, letterSpacing: -0.03, y: 0.5, enter: { kind: 'monte', rise: 14, dur: 0.6 }, mark: { kind: 'bloc', color: INK, ink: NIGHT } }),
+  ship('va-souligne', 'Mots soulignés', 'texte', 'Mise en valeur', ['mot-cle', 'trait'], 'Appuyer sur un mot pendant que la voix le dit.', 'Tu gardes [[le contrôle]]', { font: inter(600), size: 0.078, color: INK, lineHeight: 1.35, letterSpacing: -0.03, y: 0.5, enter: { kind: 'flou-mot', blur: 8, rise: 6, dur: 0.5, stagger: 0.07 }, mark: { kind: 'trait', color: INK } }),
+  ship('va-probleme', 'Le problème', 'texte', 'Mise en valeur', ['probleme', 'orange'], 'Nommer le problème, et lui seul : c’est la seule touche orange du film.', 'Tu perds [[deux heures]] par jour', { font: inter(600), size: 0.078, color: INK, lineHeight: 1.35, letterSpacing: -0.03, y: 0.5, enter: { kind: 'rideau', dur: 0.6, stagger: 0.06 }, mark: { kind: 'trait', color: '#FF7A1A' } }),
+  ship('va-sous-titre', 'Sous-titre net', 'texte', 'Sous-titres', ['sous-titre', 'legende'], 'Sous-titres lisibles sur n’importe quelle image.', 'Lisible sur toutes les images', { font: inter(600), size: 0.046, color: INK, bg: NIGHT, lineHeight: 1.3, letterSpacing: -0.01, y: 0.76, enter: { kind: 'fondu', dur: 0.15 } }),
+  ship('va-source', 'Source ou précision', 'texte', 'Sous-titres', ['mention', 'source'], 'Une source, « données fictives », une précision légale.', 'Données fictives', { font: inter(500), size: 0.026, color: GREY, y: 0.94, enter: { kind: 'fondu', dur: 0.5 } }),
+  ship('va-etiquette', 'Étiquette de verre', 'verre', 'Étiquettes', ['etiquette', 'verre'], 'Nommer ce qu’on voit : une fonction, un lieu, une date.', 'Mes vidéos', { radius: 60, blur: 22, fill: '#F4F4F51F', border: { color: '#F4F4F540', width: 1.5 }, shadow: { blur: 30, y: 10, color: '#05050766' }, label: { font: inter(500), size: 0.042, color: INK }, enter: { kind: 'monte', rise: 18, dur: 0.6 } }),
+  ship('va-bouton', 'Bouton de fin', 'verre', 'Étiquettes', ['appel', 'fin'], 'La fin de la vidéo : la seule chose à faire.', 'Essaie gratuitement', { radius: 60, blur: 0, fill: '#F4F4F5FF', border: { color: INK, width: 0 }, shadow: { blur: 44, y: 14, color: '#05050780' }, label: { font: inter(600), size: 0.05, color: NIGHT }, enter: { kind: 'monte', rise: 22, dur: 0.7 } }),
+  ship('va-fenetre', 'Capture encadrée', 'verre', 'Cadres', ['fenetre', 'capture'], 'Montrer une capture d’écran avec de l’air autour.', '', { radius: 26, blur: 26, inset: 0.08, fill: '#F4F4F514', border: { color: '#F4F4F533', width: 1.5 }, shadow: { blur: 60, y: 24, color: '#05050799' }, label: { font: inter(500), size: 0.03, color: INK } }),
+  ship('va-passage', 'Passage fondu flou', 'transition', 'Passages', ['flou', 'fondu'], 'Passer d’un plan à l’autre sans heurt : le choix par défaut.', '', { kind: 'flou', radius: 26, dur: 0.45, curve: [0.4, 0, 0.2, 1] }),
+  ship('va-passage-vif', 'Passage vif', 'transition', 'Passages', ['rapide'], 'Montage rythmé, plans courts.', '', { kind: 'flou', radius: 14, dur: 0.2, curve: [0.4, 0, 0.2, 1] }),
+  ship('va-passage-noir', 'Passage par le noir', 'transition', 'Passages', ['chapitre', 'pause'], 'Fermer une idée avant d’en ouvrir une autre.', '', { kind: 'noir', dur: 0.8 }),
+  ship('va-passage-glisse', 'Passage glissé', 'transition', 'Passages', ['suite', 'etape'], 'Aller à l’étape suivante d’une même suite.', '', { kind: 'glisse', dur: 0.5 }),
+];
+/** L'ancienne bibliothèque livrée : plus proposée, mais les films qui s'en servent gardent exactement leur rendu. */
+export const LEGACY: Element[] = [
   mk('el-phrase-mot-a-mot', 'Phrase mot à mot', 'texte', 'Titres', ['phrase', 'flou', 'mot-a-mot'], { font: { family: 'Inter', weight: 600 }, size: 0.06, color: '#F4F4F2', bg: '', lineHeight: 1.25, letterSpacing: -0.01, y: 0.5, enter: { kind: 'flou-mot', blur: 8, rise: 12, dur: 0.6, stagger: 0.08, curve: [0.22, 1, 0.36, 1] } }, 'Une phrase clé qu’on doit lire en entier, au rythme de la voix.'),
   mk('el-etiquette-verre', 'Étiquette verre', 'verre', 'Étiquettes', ['pastille', 'verre', 'etiquette'], { radius: 14, blur: 18, fill: '#F4F4F21F', border: { color: '#F4F4F233', width: 1 }, shadow: { blur: 24, y: 8, color: '#0B0B0F66' }, label: { font: { family: 'DM Mono', weight: 500 }, size: 0.04, color: '#F4F4F2' } }, 'Nommer une chose à l’écran : une fonction, une date, une source.'),
   mk('el-grand-titre', 'Grand titre', 'texte', 'Titres', ['titre', 'accroche'], { font: { family: 'Bricolage Grotesque', weight: 700 }, size: 0.1, color: '#F4F4F2', lineHeight: 1.05, letterSpacing: -0.02, y: 0.45, enter: { kind: 'monte', rise: 30, dur: 0.5 } }, 'La toute première image : une accroche courte, de 2 à 6 mots.'),
@@ -170,8 +205,14 @@ export const allElements = (st: ElementState): Element[] => [...SHIPPED, ...st.i
 /** Bibliothèque active que le rendu et `video_edit` consultent (mise à jour par l'app quand l'espace change). */
 let LIB: Element[] = [...SHIPPED];
 export const setLibrary = (items: Element[]): void => { LIB = [...SHIPPED, ...items.filter((i) => i.origin !== 'livre')]; };
+/** L'élément en cours de réglage à l'écran : visible du dessin, jamais enregistré ni proposé. */
+export const TRIAL = '~essai';
+let trial: Element | undefined;
+export const setTrial = (e: Element): void => { trial = e; };
 /** Trouve un élément par identifiant ou par nom. */
-export const findElement = (ref: unknown): Element | undefined => { const r = typeof ref === 'string' ? ref.trim() : ''; if (!r) return undefined; return LIB.find((e) => e.id === r) ?? LIB.find((e) => norm(e.name) === norm(r)); };
+export const findElement = (ref: unknown): Element | undefined => { const r = typeof ref === 'string' ? ref.trim() : ''; if (!r) return undefined; if (r === TRIAL) return trial; return LIB.find((e) => e.id === r) ?? LIB.find((e) => norm(e.name) === norm(r)) ?? LEGACY.find((e) => e.id === r || norm(e.name) === norm(r)); };
+/** Ce que l'écran et les IA peuvent choisir. */
+export const library = (): Element[] => LIB;
 
 export function parseElements(text: string | null): Element[] {
   if (!text) return [];
@@ -196,7 +237,7 @@ export function saveElement(st: ElementState, raw: unknown, by: string, now: num
   if (by !== HUMAN) {
     for (const s of [e.name, e.category, ...e.tags, e.type === 'son' ? (e.spec as SonSpec).src ?? '' : '']) { const b = bannedWord(s); if (b) return refusal(b); }
   }
-  if (SHIPPED.some((s) => norm(s.name) === norm(e.name))) return `« ${e.name} » est un élément livré avec Vaultimate : choisis un autre nom pour ta variante.`;
+  if ([...SHIPPED, ...LEGACY].some((s) => norm(s.name) === norm(e.name))) return `« ${e.name} » est un élément livré avec Vaultimate : choisis un autre nom pour ta variante.`;
   const ex = st.items.find((t) => norm(t.name) === norm(e.name));
   if (ex) {
     if (by !== HUMAN && ex.by !== by) return `L'élément « ${ex.name} » appartient à ${ex.by} : choisis un autre nom.`;
@@ -204,6 +245,11 @@ export function saveElement(st: ElementState, raw: unknown, by: string, now: num
   }
   if (st.items.length >= MAX_E) return 'Trop d’éléments.';
   st.items.unshift(e); return e;
+}
+/** « Enregistrer ma version » : les réglages faits à l'écran. Un élément livré donne une copie ; un élément à toi se met à jour. */
+export function saveTuned(st: ElementState, cur: Element, t: { name: string; changes: Record<string, unknown> }, by: string, now: number): Element | string {
+  const spec = changeSpec(cur, t.changes); if (typeof spec === 'string') return spec;
+  return saveElement(st, { name: t.name || cur.name, type: cur.type, category: cur.category, tags: cur.tags, use: cur.use, sample: cur.sample, license: cur.origin === 'importe' ? cur.license : '', source: cur.origin === 'importe' ? cur.source : '', spec }, by, now);
 }
 /** Suppression : réservée à l'humain (interface). Aucun outil MCP ne supprime. */
 export const removeElement = (st: ElementState, id: string): void => { st.items = st.items.filter((t) => t.id !== id); if (st.sel === id) st.sel = null; };
@@ -248,6 +294,7 @@ export const fitsTrack = (e: Element, track: string): boolean => track === track
 export const enterOf = (e: Element | undefined): Enter | undefined => {
   if (!e) return undefined;
   if (e.type === 'animation') return e.spec as Enter;
+  if (e.type === 'verre') return (e.spec as VerreSpec).enter;
   if (e.type === 'texte') { const s = e.spec as TexteSpec; return s.enter ?? (s.enterRef ? enterOf(findElement(s.enterRef)) : undefined); }
   return undefined;
 };
@@ -258,9 +305,9 @@ export function elementDefaults(e: Element, track?: string): Record<string, unkn
   const en = enterOf(e), anim = en ? (en.rise > 0 ? 'slide-up' : 'fade') : undefined;
   if (e.type === 'texte') { const s = e.spec as TexteSpec; return { ...base, size: s.size, color: s.color.slice(0, 7), bg: s.bg ? s.bg.slice(0, 7) : '', ...(s.y !== undefined ? { y: s.y } : {}), ...(anim ? { in: anim } : {}) }; }
   if (e.type === 'animation') return { ...base, ...(anim ? { in: anim } : {}) };
-  if (e.type === 'verre') { const s = e.spec as VerreSpec; return { ...base, size: s.label.size, color: s.label.color.slice(0, 7), bg: s.fill.slice(0, 7), y: 0.5, in: 'fade' }; }
+  if (e.type === 'verre') { const s = e.spec as VerreSpec; return { ...base, size: s.label.size, color: s.label.color.slice(0, 7), bg: s.fill.slice(0, 7), y: 0.5, in: anim ?? 'fade' }; }
   if (e.type === 'son') { const s = e.spec as SonSpec; return { ...base, ...(s.src ? { src: s.src } : {}), volume: s.volume }; }
-  const s = e.spec as TransSpec; return { ...base, transition: 'flou', tdur: s.dur, tradius: s.radius, tcurve: s.curve };
+  const s = e.spec as TransSpec; return { ...base, transition: PASSES[s.kind], tdur: s.dur, ...(s.kind === 'flou' ? { tradius: s.radius, tcurve: s.curve } : {}) };
 }
 
 /** Courbe cubic-bezier (x1, y1, x2, y2) évaluée à l'avancement t (0 à 1). */
@@ -283,12 +330,64 @@ export function listText(items: Element[], f: { type?: string; tag?: string; ori
   const shown = filterElements(items, f);
   if (!shown.length) return `No element${f.type || f.tag || f.origin || f.q ? ' matches this filter' : ''}. Types: ${TYPES.map(([id]) => id).join(', ')}; origins: ${ORIGINS.map(([id]) => id).join(', ')}.`;
   const out = groupElements(shown).map((g) => `${g.type.toUpperCase()} (${g.count})\n${g.cats.map((c) => `  ${c.category}:\n${c.items.map((e) => `    - ${e.name} [id ${e.id}] [${e.origin}${e.origin === 'agent' || e.origin === 'importe' ? ' ' + e.by : ''}] tags: ${e.tags.join(', ') || 'none'}${e.use ? ` — ${e.use}` : ''}`).join('\n')}`).join('\n')}`);
-  return `${out.join('\n')}\n\nThese are optional: you choose, or write free blocks, or create your own reusable element with element_save. Apply one with video_edit {op:"add", el:"<name or id>", text:"…", start, dur} (it becomes normal editable blocks linked to the element), or ignore the library and write free blocks.`;
+  return `${out.join('\n')}\n\nApply one with video_edit {op:"add", el:"<name or id>", text:"…", start, dur}: it becomes normal editable blocks. When none fits, or when you style the same thing twice by hand, make your own: element_save {name, base:"<closest one>", changes:{…}}.`;
+}
+
+/** Rappel court joint à `video_list` : ce qui existe, quand s'en servir, et comment en créer un. */
+export const elementsHint = (items: Element[] = LIB): string => `ELEMENTS (animated, ready to use: video_edit {op:"add", el:"<name>", text, start, dur}; on a shot: update set:{el}):\n${items.slice(0, 60).map((e) => `- ${e.name} [${e.type}] ${e.use ?? ''}${e.sample && /\[\[|\n/.test(e.sample) ? ` e.g. ${JSON.stringify(e.sample)}` : ''}`).join('\n')}\nNone fits, or a look comes back? Make it an element with element_save {name, base, changes}: it is then reused in every video.`;
+
+const FLAT: Record<ElType, readonly string[]> = {
+  texte: ['font', 'weight', 'size', 'color', 'bg', 'y', 'lineHeight', 'letterSpacing', 'enter', 'speed', 'stagger', 'blur', 'rise', 'curve', 'mark', 'markColor', 'markInk'],
+  animation: ['enter', 'speed', 'stagger', 'blur', 'rise', 'curve'], transition: ['kind', 'dur', 'speed', 'radius', 'curve'],
+  verre: ['radius', 'blur', 'inset', 'fill', 'border', 'shadow', 'font', 'weight', 'size', 'color', 'enter', 'speed', 'rise'], son: ['src', 'volume', 'fadeIn', 'fadeOut'],
+};
+/** Change quelques réglages d'un élément existant, à plat (« size », « speed », « enter »…) : créer un élément ne demande plus d'écrire toute sa structure. */
+export function changeSpec(e: Element, c: Record<string, unknown>): Record<string, unknown> | string {
+  const unknown = Object.keys(c).filter((k) => !FLAT[e.type].includes(k)); if (unknown.length) return `changes: unknown ${unknown.join(', ')} for a ${e.type} element. Possible: ${FLAT[e.type].join(', ')}`;
+  const s = JSON.parse(JSON.stringify(e.spec)) as Record<string, unknown>, font = (o: Record<string, unknown>): void => { const f = (o.font ?? {}) as Record<string, unknown>; o.font = { ...f, ...(typeof c.font === 'string' ? { family: c.font } : isObj(c.font) ? c.font : {}), ...(c.weight !== undefined ? { weight: c.weight } : {}) }; };
+  const motion = (cur: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
+    const own = ['speed', 'stagger', 'rise', 'curve', ...(e.type === 'verre' ? [] : ['blur'])].filter((k) => c[k] !== undefined);
+    if (c.enter === null || c.enter === '') return undefined; if (c.enter === undefined && !own.length) return cur;
+    // Une autre animation repart de ses propres réglages : seule la courbe se garde.
+    const kind = isObj(c.enter) ? c.enter.kind : c.enter, base = kind !== undefined && kind !== cur?.kind ? { ...(cur?.curve ? { curve: cur.curve } : {}), ...(ENTER_START[String(kind)] ?? {}), kind } : { kind: 'fondu', ...cur };
+    return { ...base, ...(isObj(c.enter) ? c.enter : {}), ...Object.fromEntries(own.map((k) => [k === 'speed' ? 'dur' : k, c[k]])) };
+  };
+  if (e.type === 'animation') return motion(s)!;
+  if (e.type === 'transition') { if (c.speed !== undefined) s.dur = c.speed; for (const k of ['kind', 'dur', 'radius', 'curve']) if (c[k] !== undefined) s[k] = c[k]; return s; }
+  if (e.type === 'son') return { ...s, ...c };
+  if (e.type === 'verre') {
+    const l = s.label as Record<string, unknown>; font(l); for (const k of ['size', 'color']) if (c[k] !== undefined) l[k] = c[k];
+    for (const k of ['radius', 'blur', 'inset', 'fill']) if (c[k] !== undefined) s[k] = c[k];
+    for (const k of ['border', 'shadow']) if (isObj(c[k])) s[k] = { ...(s[k] as object), ...(c[k] as object) };
+  } else {
+    font(s); for (const k of ['size', 'color', 'bg', 'y', 'lineHeight', 'letterSpacing']) if (c[k] !== undefined) s[k] = c[k];
+    const cur = isObj(s.mark) ? s.mark : undefined;
+    if (c.mark === null || c.mark === '') delete s.mark;
+    else if (c.mark !== undefined || c.markColor !== undefined || c.markInk !== undefined) s.mark = { ...(cur ?? { kind: 'trait' }), ...(isObj(c.mark) ? c.mark : c.mark !== undefined ? { kind: c.mark } : {}), ...(c.markColor !== undefined ? { color: c.markColor } : {}), ...(c.markInk !== undefined ? { ink: c.markInk } : {}) };
+  }
+  const en = motion(s.enter as Record<string, unknown> | undefined ?? (enterOf(e) as unknown as Record<string, unknown> | undefined)); delete s.enter; delete s.enterRef; if (en) s.enter = en;
+  return s;
+}
+/** Réglages de départ de chaque animation, quand on en change. */
+const ENTER_START: Record<string, Record<string, number>> = { rideau: { dur: 0.7, stagger: 0.07 }, 'flou-mot': { blur: 10, rise: 8, dur: 0.5, stagger: 0.09 }, lignes: { rise: 26, blur: 4, dur: 0.6, stagger: 0.28 }, compteur: { dur: 1.1 }, flou: { blur: 12, dur: 0.6 }, monte: { rise: 26, dur: 0.6 }, fondu: { dur: 0.5 } };
+/** Un bloc réglé à la main devient un élément réutilisable : mêmes couleurs, taille, place et entrée. */
+export interface FromBlock { track: string; el: string; text: string; size: number; color: string; bg: string; y: number; in: string; transition: string; tdur: number; tradius?: number; tcurve?: Curve; hl: string }
+export function elementFromBlock(b: FromBlock): { type: ElType; sample?: string; spec: Record<string, unknown> } | string {
+  const el = b.el ? findElement(b.el) : undefined, sample = b.text.slice(0, 120);
+  if (b.track === 'video') {
+    const kind = Object.keys(PASSES).find((k) => PASSES[k] === b.transition); if (!kind) return `this shot has no transition an element can hold (${Object.values(PASSES).join(', ')})`;
+    return { type: 'transition', spec: { kind, dur: b.tdur, ...(b.tradius !== undefined ? { radius: b.tradius } : {}), ...(b.tcurve ? { curve: b.tcurve } : {}) } };
+  }
+  if (b.track !== 'texte' || !b.text.trim()) return 'take a text block, or a shot that has a transition';
+  if (el?.type === 'verre') return { type: 'verre', sample, spec: changeSpec(el, { size: b.size, color: b.color, ...(b.bg ? { fill: b.bg + (el.spec as VerreSpec).fill.slice(7) } : {}) }) as Record<string, unknown> };
+  if (el?.type === 'texte') return { type: 'texte', sample, spec: changeSpec(el, { size: b.size, color: b.color, bg: b.bg, y: b.y, ...(b.hl && (el.spec as TexteSpec).mark ? { markColor: b.hl } : {}), ...(b.in === 'none' ? { enter: null } : {}) }) as Record<string, unknown> };
+  const enter = b.in === 'none' ? undefined : b.in.startsWith('slide') ? { kind: 'monte', rise: 60, dur: 0.4 } : { kind: 'fondu', dur: 0.4 };
+  return { type: 'texte', sample, spec: { font: { family: 'Inter', weight: 600 }, size: b.size, color: b.color, bg: b.bg, y: b.y, ...(enter ? { enter } : {}) } };
 }
 
 export const ELEMENT_TOOLS = ['element_list', 'element_read', 'element_save', 'element_import', 'element_export'];
 /** Outils MCP. `fileText` : contenu du fichier local déjà lu par l'app pour element_import (null si illisible). */
-export function elementTool(st: ElementState, tool: string, a: Record<string, unknown>, client: string, now: number, fileText?: string | null): { text: string; isError: boolean; dirty: boolean } {
+export function elementTool(st: ElementState, tool: string, a: Record<string, unknown>, client: string, now: number, fileText?: string | null, block?: FromBlock | null): { text: string; isError: boolean; dirty: boolean } {
   const who = (client.trim().split(/\s+/)[0] || 'agent').slice(0, 40);
   const bad = (text: string) => ({ text, isError: true, dirty: false });
   const pick = (): Element | undefined => findInList(allElements(st), a.name ?? a.id);
@@ -296,8 +395,22 @@ export function elementTool(st: ElementState, tool: string, a: Record<string, un
   if (tool === 'element_read') { const e = pick(); return e ? { text: JSON.stringify(e, null, 1), isError: false, dirty: false } : bad('Unknown element name or id (see element_list).'); }
   if (tool === 'element_export') { const e = pick(); return e ? { text: exportElement(e), isError: false, dirty: false } : bad('Unknown element name or id (see element_list).'); }
   if (tool === 'element_save') {
-    const r = saveElement(st, a.element, who, now);
-    return typeof r === 'string' ? bad(r) : { text: `Element "${r.name}" (${r.type}, ${r.category}) saved as a proposal from ${who}. The user sees it marked as yours. Use it with video_edit {op:"add", el:"${r.id}", …}.`, isError: false, dirty: true };
+    let raw: unknown = a.element;
+    if (!isObj(raw)) {
+      const own = Object.fromEntries(['name', 'category', 'tags', 'use', 'sample'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])), changes = isObj(a.changes) ? a.changes : {};
+      if (typeof a.name !== 'string' || !a.name.trim()) return bad('name is required');
+      let base: Element | undefined;
+      if (a.from !== undefined) {
+        if (!block) return bad('from: {video:"<id or last>", tag:"<block tag>"} must name an existing block (see video_read)');
+        const f = elementFromBlock(block); if (typeof f === 'string') return bad(f);
+        const p = parseElement({ name: a.name, ...f }, { by: who, origin: 'agent', now }); if (typeof p === 'string') return bad(p); base = p;
+      } else base = findInList(allElements(st), a.base) ?? findElement(a.base);
+      if (!base) return bad(`base must be an existing element to start from, or give from:{video, tag}. Existing: ${allElements(st).map((e) => e.name).join(', ')}`);
+      const spec = changeSpec(base, changes); if (typeof spec === 'string') return bad(spec);
+      raw = { category: base.category, tags: base.tags, use: base.origin === 'livre' ? '' : base.use, sample: base.sample, ...own, type: base.type, spec };
+    }
+    const r = saveElement(st, raw, who, now);
+    return typeof r === 'string' ? bad(r) : { text: `Element "${r.name}" (${r.type}, ${r.category}) saved as a proposal from ${who}. The user sees it marked as yours. Use it in any video: video_edit {op:"add", el:"${r.name}", ${r.type === 'texte' || r.type === 'verre' ? 'text, ' : ''}start, dur}. Look at it with video_view.`, isError: false, dirty: true };
   }
   if (tool === 'element_import') {
     if (typeof a.path !== 'string' || !a.path.trim()) return bad('path: a local .json file inside the workspace (relative path). Nothing is ever fetched from the network.');

@@ -11,9 +11,9 @@ export const hlWord = (t: string): string => /\[\[(.+?)\]\]/.exec(t)?.[1] ?? '';
 
 const n = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 /** Lit la liste de mots {w, t, end?} ; un texte seul + `from`/`to` est réparti à égalité. */
-export function parseWords(a: Record<string, unknown>): Word[] | string {
+export function parseWords(a: Record<string, unknown>, most = MAX_WORDS): Word[] | string {
   if (Array.isArray(a.words)) {
-    if (a.words.length > MAX_WORDS) return `at most ${MAX_WORDS} words per call: split the transcript`;
+    if (a.words.length > most) return `at most ${most} words per call: split the transcript`;
     const out: Word[] = [];
     for (let i = 0; i < a.words.length; i++) {
       const o = a.words[i] as Record<string, unknown> | undefined, w = typeof o?.w === 'string' ? o.w.trim() : '', t = n(o?.t);

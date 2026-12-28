@@ -414,7 +414,8 @@ fn clip_video_lines(spec: &Spec, i: usize, inp: usize, at: f64) -> Vec<String> {
     {
         let vf = if c.image { format!("[{inp}:v]trim=duration={},setpts=PTS-STARTPTS", num(d)) } else { format!("[{inp}:v]trim=start={}:end={},setpts=(PTS-STARTPTS)/{}", num(c.start - seek_of(c)), num(c.end - seek_of(c)), num(c.speed)) };
         let vf = match &c.crop { Some(k) => format!("{vf},crop=iw*{}:ih*{}:iw*{}:ih*{}", num6(k[2]), num6(k[3]), num6(k[0]), num6(k[1])), None => vf };
-        let frame = if c.cover { format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}") } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black") };
+        // out_range=tv : une source en niveaux complets (yuvj420p, fréquente avec les captures d'écran) sortirait sinon trop contrastée.
+        let frame = if c.cover { format!("scale={w}:{h}:force_original_aspect_ratio=increase:out_range=tv,crop={w}:{h}") } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease:out_range=tv,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black") };
         let smooth = c.grade.as_ref().and_then(|g| smooth_filter(g, c.speed, &fps));
         let mut v = format!("{vf},{frame},setsar=1,{},format=yuv420p", smooth.unwrap_or_else(|| format!("fps={fps}")));
         if let Some(gr) = &c.grade { let f = stabilize_filter(gr); if !f.is_empty() { v.push(','); v.push_str(&f); v.push_str(",format=yuv420p"); } }
@@ -915,6 +916,8 @@ pub fn render(root: String, spec: String, progress: &dyn Fn(f64)) -> Result<Rend
 /// Encodeur H.264 : x264 s'il est dans ce ffmpeg ; sinon celui du système (une build LGPL de ffmpeg n'a pas x264, et laisse l'encodage H.264 au système ou à OpenH264).
 pub struct Encoder { pub name: String, pub args: Vec<String> }
 const ENCODERS: &[&str] = &["libx264", "h264_videotoolbox", "h264_mf", "h264_nvenc", "h264_qsv", "libopenh264"];
+/// Qualité Media Foundation (0 à 100, plus haut = mieux) pour un `crf` : 21 (export normal) donne 85, 16 (qualité maximale) donne 95.
+fn mf_quality(crf: u32) -> u32 { (127u32.saturating_sub(2 * crf.min(51))).clamp(40, 100) }
 /// Premier encodeur connu présent dans la liste `ffmpeg -encoders`, et ses réglages (qualité visée `crf`, 0 à 51, plus bas = mieux).
 pub fn pick_encoder(listing: &str, crf: u32, w: u32, h: u32) -> Option<Encoder> {
     let has = |n: &str| listing.lines().any(|l| l.split_whitespace().nth(1) == Some(n));
@@ -925,6 +928,8 @@ pub fn pick_encoder(listing: &str, crf: u32, w: u32, h: u32) -> Option<Encoder> 
     let args: Vec<String> = match *name {
         "libx264" => vec!["libx264".into(), "-preset".into(), "veryfast".into(), "-crf".into(), crf.to_string()],
         "h264_nvenc" => vec!["h264_nvenc".into(), "-cq".into(), crf.to_string(), "-b:v".into(), "0".into()],
+        // Media Foundation à débit fixe s'effondre en gros carrés sur une scène chargée après un plan calme (mesuré le 27/12) : on vise une qualité.
+        "h264_mf" => vec!["h264_mf".into(), "-rate_control".into(), "quality".into(), "-quality".into(), mf_quality(crf).to_string()],
         n => std::iter::once(n.to_string()).chain(br).collect(),
     };
     Some(Encoder { name: name.to_string(), args })
@@ -1681,10 +1686,24 @@ mod tests {
         std::fs::remove_dir_all(d).ok();
     }
     #[test]
+    fn source_en_niveaux_complets_garde_sa_luminosite() {
+        if studio_tools().ffmpeg.is_none() { return; }
+        let d = std::env::temp_dir().join(format!("vh-niveaux-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        assert!(cmd("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x404040:s=64x64:r=10:d=1", "-vf", "scale=out_range=pc,format=yuvj420p", "-c:v", "mjpeg", "-q:v", "2"]).arg(d.join("plein.avi")).status().unwrap().success());
+        for cover in [true, false] {
+            let spec = format!(r##"{{"name":"s","width":64,"height":64,"fps":10,"frame":0.5,"clips":[{{"src":"plein.avi","start":0,"end":1,"speed":1,"volume":0,"audio":false,"image":false,"motion":[],"transition":"","transition_dur":0,"cover":{cover}}}],"overlays":[]}}"##);
+            let r = render(d.to_string_lossy().to_string(), spec, &|_| {}).unwrap();
+            let o = cmd("ffmpeg").args(["-v", "error", "-i"]).arg(d.join(&r.out)).args(["-vf", "crop=1:1:30:30", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]).output().unwrap();
+            assert!((o.stdout[0] as i32 - 64).abs() <= 3, "gris 64 attendu, {} obtenu (cover {cover})", o.stdout[0]);
+        }
+        std::fs::remove_dir_all(d).ok();
+    }
+    #[test]
     fn choix_de_l_encodeur() {
         let l = |names: &[&str]| names.iter().map(|n| format!(" V....D {n}  desc")).collect::<Vec<_>>().join("\n");
         let e = pick_encoder(&l(&["h264_mf", "libx264"]), 20, 1080, 1920).unwrap(); assert_eq!(e.name, "libx264"); assert!(e.args.contains(&"-crf".to_string()));
-        let e = pick_encoder(&l(&["mpeg4", "h264_mf", "libopenh264"]), 20, 1080, 1920).unwrap(); assert_eq!(e.name, "h264_mf"); assert_eq!(e.args[1], "-b:v");
+        let e = pick_encoder(&l(&["mpeg4", "h264_mf", "libopenh264"]), 20, 1080, 1920).unwrap(); assert_eq!(e.name, "h264_mf"); assert_eq!(e.args[1..], ["-rate_control", "quality", "-quality", "87"], "jamais de débit fixe");
+        assert_eq!((mf_quality(21), mf_quality(16), mf_quality(0), mf_quality(51)), (85, 95, 100, 40));
         let hi = pick_encoder(&l(&["libopenh264"]), 14, 1080, 1920).unwrap(); let lo = pick_encoder(&l(&["libopenh264"]), 28, 1080, 1920).unwrap();
         let mb = |e: &Encoder| e.args[2].trim_end_matches('M').parse::<f64>().unwrap(); assert!(mb(&hi) > mb(&lo) && mb(&lo) >= 1.0 && mb(&hi) <= 60.0, "{} {}", mb(&hi), mb(&lo));
         assert!(pick_encoder(&l(&["mpeg4", "libx264rgb"]), 20, 640, 360).is_none(), "libx264rgb n'est pas libx264");

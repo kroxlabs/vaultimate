@@ -1,37 +1,59 @@
 /** Animation d'entrée des textes (« flou vers net, mot par mot ») : calculs purs, partagés par l'aperçu et l'export.
  *  Un mot est décrit par son instant de début ; son état à l'instant t (opacité, flou, montée) vient de la courbe de l'élément.
  *  Ni écran ni disque : le dessin est dans videoDraw.ts, qui n'utilise que ces fonctions. */
-import { ease, type Enter } from './elements';
+import { ease, enterOf, findElement, type Enter, type TexteSpec } from './elements';
 
 /** Images par seconde des bandes animées de l'export (celles du film). */
 export const ANIM_FPS = 30;
 /** Un mot d'un bloc texte avec son instant de début (secondes, sur la ligne de temps du film). */
 export interface TimedWord { w: string; t: number }
+/** [[plusieurs mots]] : chaque mot porte sa marque, pour que la ligne puisse se couper entre eux. */
+export const spread = (text: string): string => text.replace(/\[\[([^\[\]\n]* [^\[\]\n]*)\]\]/g, (_, w: string) => w.split(' ').filter(Boolean).map((x) => `[[${x}]]`).join(' '));
 /** Texte découpé comme le dessin le fait : par espaces, [[mot]] compris comme un seul mot. */
-export const tokenize = (text: string): string[] => text.split('\n').flatMap((l) => l.split(' ').filter((x) => x !== '')).map((w) => w.replace(/\[\[(.+?)\]\]/g, '$1'));
+export const tokenize = (text: string): string[] => spread(text).split('\n').flatMap((l) => l.split(' ').filter((x) => x !== '')).map((w) => w.replace(/\[\[(.+?)\]\]/g, '$1'));
 
 /** Cette animation d'élément se joue mot par mot dans le dessin (et non comme un fondu du bloc entier). */
-export const isWordAnim = (en: Enter | undefined): en is Enter => !!en && (en.kind === 'flou-mot' || en.kind === 'flou');
+export const isWordAnim = (en: Enter | undefined): en is Enter => !!en && en.kind !== 'monte' && en.kind !== 'fondu';
+/** L'entrée d'un bloc quand elle se dessine mot par mot (ou avec une mise en valeur qui se trace). Un texte sur fond plein entre d'un seul tenant (`whole`), sauf dans les films d'avant. */
+export function wordAnimOf(b: { el: string; in: string; bg: string; whole?: boolean }): Enter | undefined {
+  if (!b.el || (b.bg && b.whole) || (b.in !== 'fade' && b.in !== 'slide-up')) return undefined;
+  const e = findElement(b.el), en = enterOf(e); if (!e || e.type === 'verre' || !en) return undefined;
+  return isWordAnim(en) || (e.type === 'texte' && (e.spec as TexteSpec).mark) ? en : undefined;
+}
 
 /** Instants de début de chaque mot. Avec une liste de mots horodatés de même longueur : ces instants (jamais avant le bloc).
  *  Sans horodatage (ou nombre différent) : répartition régulière, un mot tous les `stagger` secondes depuis le début du bloc. */
-export function wordStarts(block: { start: number; dur: number; words?: TimedWord[] }, n: number, en: Enter): number[] {
+export function wordStarts(block: { start: number; dur: number; words?: TimedWord[] }, n: number, en: Enter, lines?: number[]): number[] {
   const w = block.words;
-  if (w && w.length === n && n > 0) return w.map((x) => Math.max(block.start, x.t));
+  if (en.kind === 'lignes') return Array.from({ length: n }, (_, i) => block.start + (lines?.[i] ?? i) * en.stagger);
+  if (w && en.kind !== 'compteur' && w.length === n && n > 0) return w.map((x) => Math.max(block.start, x.t));
   // 'flou' (bloc entier) : tous les mots en même temps ; 'flou-mot' sans horodatage : régulier
-  const step = en.kind === 'flou-mot' ? Math.max(0, en.stagger) : 0;
+  const step = en.kind === 'flou-mot' || en.kind === 'rideau' ? Math.max(0, en.stagger) : 0;
   return Array.from({ length: n }, (_, i) => block.start + i * step);
 }
 
-export interface WordState { alpha: number; blur: number; dy: number }
+export interface WordState { alpha: number; blur: number; dy: number; /** part du mot encore cachée sous son bord (rideau) */ hidden?: number; /** avancement d'un chiffre qui défile */ count?: number }
 /** Flou en pixels arrondi au demi-pixel : peu de niveaux différents, donc des mots flous mis en mémoire et réutilisés (aperçu et export identiques). */
 export const quantBlur = (b: number): number => (b < 0.25 ? 0 : Math.round(b * 2) / 2);
 /** État d'un mot à l'instant t. `k` = échelle (côté court de l'image / 1080) : flou et montée sont décrits pour une image de 1080 px. */
 export function wordState(en: Enter, start: number, t: number, k: number): WordState {
   if (t < start) return { alpha: 0, blur: quantBlur(en.blur * k), dy: en.rise * k };
   const u = Math.max(0, Math.min(1, (t - start) / en.dur)), p = ease(en.curve, u);
+  if (en.kind === 'rideau') return { alpha: 1, blur: 0, dy: 0, hidden: 1 - p };
+  if (en.kind === 'compteur') return { alpha: Math.min(1, u * 5), blur: 0, dy: 0, count: p };
   return { alpha: p, blur: quantBlur(en.blur * (1 - p) * k), dy: en.rise * (1 - p) * k };
 }
+/** Le chiffre d'un texte à l'avancement p : même écriture qu'à la fin (espaces des milliers, décimales, signes autour). */
+export function countText(text: string, p: number): string {
+  if (p >= 1) return text;
+  return text.replace(/\d+(?:[ \u00a0\u202f.]\d{3})*(?:[.,]\d+)?/, (m) => {
+    const dec = /[.,](\d+)$/.exec(m), decimals = dec && (dec[1]!.length !== 3 || dec[0]![0] === ',') ? dec[1]!.length : 0, whole = decimals ? m.slice(0, -decimals - 1) : m, sep = /[^\d]/.exec(whole)?.[0] ?? '';
+    const v = (Number(whole.replace(/\D/g, '')) + (decimals ? Number(`0.${dec![1]}`) : 0)) * Math.max(0, p), [i, d] = v.toFixed(decimals).split('.');
+    return i!.replace(/\B(?=(\d{3})+$)/g, sep) + (decimals ? dec![0]![0] + d! : '');
+  });
+}
+/** La mise en valeur se trace juste après l'arrivée de son premier mot. */
+export const markTime = (en: Enter, kind: 'trait' | 'bloc'): { delay: number; dur: number } => ({ delay: kind === 'trait' ? en.dur * 0.5 : 0, dur: Math.max(0.35, en.dur * 0.9) });
 /** Nombre d'images d'une bande de mot : du début du mot jusqu'à la fin de son animation (+ une image nette). */
 export const animFrames = (en: Enter, fps = ANIM_FPS): number => Math.max(2, Math.ceil(en.dur * fps) + 1);
 

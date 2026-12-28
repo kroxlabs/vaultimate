@@ -60,7 +60,7 @@ export const serializeHub = (h: Hub): string => JSON.stringify(h);
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 export const connOf = (conns: Conn[], name: string): Conn | undefined => conns.find((c) => same(c.name, name));
 export const ruleOf = (h: Hub, name: string): Rule => h.rules[name] ?? defaultRule();
-const local = (url: string): boolean => /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
+export const local = (url: string): boolean => /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
 /** Une connexion que Vaultimate sait lancer lui-même. */
 export const canRun = (c: Conn): boolean => c.kind === 'account' || (c.kind === 'api' && !!c.model && (c.hasKey || local(c.url)));
 

@@ -47,7 +47,7 @@ L'installeur complet embarque aussi ffmpeg, Tesseract et whisper.cpp, compilés 
 ## Licence
 [AGPL-3.0](LICENSE). Tu peux utiliser, modifier et redistribuer Vaultimate, y compris contre paiement, à condition de donner le code source de ta version sous la même licence, même si tu la proposes comme service en ligne. Le nom et le logo « Vaultimate » ne sont pas couverts par cette licence.
 
-Composants d'autres auteurs : [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Participer : [CONTRIBUTING.md](CONTRIBUTING.md). Signaler une faille : [SECURITY.md](SECURITY.md).
+Composants d'autres auteurs : [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Signaler un problème ou proposer une idée : [CONTRIBUTING.md](CONTRIBUTING.md). Signaler une faille : [SECURITY.md](SECURITY.md).
 
 ---
 

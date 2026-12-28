@@ -48,12 +48,18 @@ export function scan(files: { path: string; text: string }[]): Item[] {
       each(/\b(?:app|router|api|server|fastify|hono|routes)\.(get|post|put|patch|delete|all)\(\s*['"`](\/[^'"`\s]*)['"`]/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1].toUpperCase()));
       // Tableau de routes : { 'POST /v1/paiement': handler }
       each(/['"`](GET|POST|PUT|PATCH|DELETE) (\/[^'"`\s]*)['"`]\s*[:,\]]/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1]));
+      if (/react-router|createBrowserRouter|createRouter|@tanstack\/|vue-router|wouter/.test(text)) each(/<Route\b[^>]*?\bpath=\{?["'`]([^"'`]+)["'`]|\bpath:\s*["'`]([^"'`]+)["'`]\s*,\s*(?:element|component|Component|children|lazy)\b/g, (x) => add('pages', `/${(x[1] ?? x[2]).replace(/^\//, '')}`, path, lineAt(text, x.index)));
       each(/\b(?:pathname|url\.pathname)\s*===?\s*['"`](\/[^'"`\s]*)['"`]/g, (x) => add('api', x[1], path, lineAt(text, x.index), 'ANY'));
       each(/\b(?:pgTable|sqliteTable|mysqlTable)\(\s*['"](\w+)['"]/g, (x) => add('tables', x[1], path, lineAt(text, x.index)));
     }
     if (/\.py$/.test(path)) {
       each(/^\s*@\w+\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/gm, (x) => add('api', x[2], path, lineAt(text, x.index), x[1].toUpperCase()));
       each(/^\s*@\w+\.route\(\s*['"]([^'"]+)['"](?:[^)\n]*methods\s*=\s*\[([^\]]+)\])?/gm, (x) => add('api', x[1], path, lineAt(text, x.index), x[2] ? x[2].replace(/['"\s]/g, '').toUpperCase() : 'GET'));
+    }
+    if (/\.go$/.test(path)) {
+      each(/\.(Get|Post|Put|Patch|Delete|GET|POST|PUT|PATCH|DELETE)\(\s*"(\/[^"\s]*)"/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1].toUpperCase()));
+      each(/\bHandle(?:Func)?\(\s*"(?:(GET|POST|PUT|PATCH|DELETE) )?(\/[^"\s]*)"/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1] ?? 'ANY'));
+      each(/\bHandle(?:Func)?\(\s*http\.Method(\w+)\s*\+\s*" "\s*\+\s*(?:[\w.]+\s*\+\s*)?"(\/[^"\s]*)"/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1].toUpperCase()));
     }
     if (/\.java$/.test(path)) each(/@(Get|Post|Put|Patch|Delete)Mapping\(\s*(?:value\s*=\s*)?"([^"]+)"/g, (x) => add('api', x[2], path, lineAt(text, x.index), x[1].toUpperCase()));
     if (/\.rs$/.test(path)) each(/#\[tauri::command[^\]]*\]\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g, (x) => add('commands', x[1], path, lineAt(text, x.index)));

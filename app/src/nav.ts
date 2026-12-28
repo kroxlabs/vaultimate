@@ -41,7 +41,7 @@ export const ENVS: Env[] = [
   { id: 'methodes', label: 'Méthodes', icon: 'methodes', about: 'Comment tes IA travaillent, bloc par bloc', views: [] },
   { id: 'ide', label: 'Code', icon: 'ide', about: 'Le code, les branches, le travail des IA', views: [ { view: 'code', label: 'Fichiers et IA' }, { view: 'git', label: 'Dépôt git' }, { view: 'apercu', label: 'Vue d’ensemble', more: true }, { view: 'worktrees', label: 'Copies des IA', hidden: true }, { view: 'claims', label: 'Fichiers réservés', more: true }, { view: 'env', label: 'Variables', more: true } ] },
   { id: 'studio', label: 'Studio', icon: 'studio', about: 'Contenus, vidéos et affiches', views: [
-    { view: 'planche', label: 'Planche' }, { view: 'video', label: 'Vidéo' }, { view: 'affiche', label: 'Affiche' }, { view: 'references', label: 'Références' }, { view: 'outils', label: 'Outils' }, { view: 'elements', label: 'Éléments', more: true } ] },
+    { view: 'video', label: 'Mes vidéos' }, { view: 'planche', label: 'Planche' }, { view: 'affiche', label: 'Affiche' }, { view: 'references', label: 'Références' }, { view: 'outils', label: 'Outils' }, { view: 'elements', label: 'Éléments', more: true } ] },
   { id: 'schema', label: 'Schémas', icon: 'schema', about: 'Base de données, classes, fonctionnel', views: [
     { view: 'diagrammes', label: 'Mes schémas' }, { view: 'galerie', label: 'Cartes' }, { view: 'etat', label: 'État actuel', more: true }, { view: 'opflux', label: 'Flux opérationnels', more: true } ] },
   { id: 'store', label: 'Modules', icon: 'store', about: 'Ajouter ou retirer un atelier', views: [ { view: 'plugins', label: 'Modules' } ] },
@@ -65,8 +65,8 @@ export const envOf = (view: View): Env => ENVS.find((e) => e.views.some((v) => v
 /** Ajoute la vue d'un plugin dans l'environnement voulu (appelé au démarrage pour chaque plugin enregistré). */
 export function addPluginView(envId: string, pluginId: string, label: string): void {
   const e = ENVS.find((x) => x.id === envId) ?? (ENVS.find((x) => x.id === 'general') as Env); const view = `plug:${pluginId}` as View;
-  // Dans le Studio, les contenus viennent avant le montage : idée, vidéo, affiche.
-  if (!e.views.some((v) => v.view === view)) { if (envId === 'studio') e.views.unshift({ view, label }); else e.views.push({ view, label }); }
+  // Le Studio s'ouvre sur « Mes vidéos » ; les contenus viennent juste après.
+  if (!e.views.some((v) => v.view === view)) { if (envId === 'studio') e.views.splice(1, 0, { view, label }); else e.views.push({ view, label }); }
   (LABELS as Record<string, string>)[view] = label;
 }
 

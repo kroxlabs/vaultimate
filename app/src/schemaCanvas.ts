@@ -1,10 +1,11 @@
 /** Éditeur 2D du schéma (SVG) : déplacer la vue (glisser le fond, molette), déplacer un élément, tracer un lien depuis sa poignée, double-clic pour ajouter, Suppr pour retirer. L'élément persiste d'un rendu à l'autre : main le replace dans la page. Compatible CSP (pas d'eval, pas de ressource externe). */
 import { AUTO, type SEdge, type SNode, type SType } from './schema';
 import { edgePath, type Box, type Lay } from './schemaLayout';
+import { mainLinks, routes } from './mapLayout';
 
-export interface CanvasModel { type: SType; nodes: SNode[]; edges: SEdge[]; lay: Lay; sel: string | null; sig: string; fitKey?: string;
+export interface CanvasModel { type: SType; nodes: SNode[]; edges: SEdge[]; lay: Lay; sel: string | null; sig: string; fitKey?: string; /** Le plus petit zoom d'ouverture (0,8 sinon). */ minFit?: number; /** Nombre d'éléments dans chaque case qui s'ouvre. */ inner?: Map<string, number>;
   /** Un autre dessin que celui des schémas (les cartes d'une méthode) ; mêmes gestes. */ draw?: (m: CanvasModel, boxes: Map<string, Box>) => string; empty?: string }
-export interface CanvasCb { select(sel: string | null, edit?: boolean): void; move(id: string, x: number, y: number): void; link(from: string, to: string): void; add(x: number, y: number): void; remove(sel: string): void }
+export interface CanvasCb { select(sel: string | null, edit?: boolean): void; move(id: string, x: number, y: number): void; link(from: string, to: string): void; add(x: number, y: number): void; remove(sel: string): void; /** Double-clic : ouvre la case si elle a un contenu ; false = rien à ouvrir. */ open?(id: string): boolean }
 export interface Canvas2d { /** Un point de l'écran, dans le repère du schéma. */ at(clientX: number, clientY: number): [number, number]; set(m: CanvasModel): void; fit(all?: boolean): void; dispose(): void }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
@@ -21,9 +22,13 @@ export function drawSchema(m: CanvasModel, boxes: Map<string, Box> = m.lay.boxes
   for (const [i, l] of lay.lanes.entries()) out.push(`<rect x="0" y="${l.y}" width="${lay.w}" height="${l.h}" fill="currentColor" fill-opacity="${i % 2 ? 0 : 0.045}"/><line x1="0" x2="${lay.w}" y1="${l.y + l.h}" y2="${l.y + l.h}" stroke="currentColor" stroke-opacity=".18"/><text x="16" y="${l.y + l.h / 2 + 4}" class="sc-lane">${esc(fitText(l.label, lay.lane0 - 10, 7.5))}</text>`);
   if (lay.lanes.length) { const top = lay.lanes[0].y, bot = lay.lanes[lay.lanes.length - 1].y + lay.lanes[lay.lanes.length - 1].h; out.push(`<line x1="${lay.lane0 - 8}" x2="${lay.lane0 - 8}" y1="${top}" y2="${bot}" stroke="currentColor" stroke-opacity=".3"/>`); for (const t of lay.ticks) out.push(`<line x1="${t.x}" x2="${t.x}" y1="${top}" y2="${bot}" stroke="currentColor" stroke-opacity=".08" stroke-dasharray="2 4"/><text x="${t.x}" y="${top - 6}" text-anchor="middle" class="sc-tick">${esc(t.label)}</text>`); }
   for (const c of lay.clusters) out.push(`<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="currentColor" fill-opacity=".03" stroke="currentColor" stroke-opacity=".22" stroke-dasharray="3 4"/><text x="${c.x + 12}" y="${c.y + 18}" class="sc-cl">${esc(fitText(c.label.toUpperCase(), c.w, 8))}</text>`);
-  for (const e of m.edges) {
+  // Un lien résumé qu'un autre chemin dit déjà attend qu'on choisisse une de ses cases ; un vrai lien est toujours dessiné.
+  const main = type === 'archi' ? new Set(mainLinks(m.nodes.map((n) => n.id), m.edges)) : null, near = m.sel?.startsWith('n:') ? m.sel.slice(2) : '';
+  const shown = main ? m.edges.filter((e) => !e.id.startsWith('~') || main.has(e) || e.from === near || e.to === near || m.sel === `e:${e.id}`) : m.edges;
+  const way = type === 'archi' ? routes(boxes, shown) : null; // les traits contournent les cases
+  for (const e of shown) {
     const a = boxes.get(e.from), b = boxes.get(e.to); if (!a || !b) continue;
-    const p = edgePath(type, a, b), sel = m.sel === `e:${e.id}`, auto = e.by === AUTO, human = e.by === 'Vous', nc = e.comments?.length ?? 0;
+    const p = way?.get(`${e.from}>${e.to}`) ?? edgePath(type, a, b), sel = m.sel === `e:${e.id}`, auto = e.by === AUTO, human = e.by === 'Vous', nc = e.comments?.length ?? 0;
     out.push(`<g data-e="${esc(e.id)}" class="sc-edge"><path d="${p.d}" fill="none" stroke="transparent" stroke-width="12"/><path d="${p.d}" fill="none" stroke="${sel ? ORANGE : 'currentColor'}" stroke-opacity="${sel ? 1 : auto ? 0.42 : 0.85}" stroke-width="${sel ? 2.2 : 1.3}" ${!human && !auto ? 'stroke-dasharray="5 3"' : ''} marker-end="url(#${sel ? 'sc-ars' : 'sc-ar'})"/>${e.label ? `<text x="${p.lx}" y="${p.ly}" text-anchor="middle" class="sc-el">${esc(fitText(e.label, 160))}</text>` : ''}${nc ? `<circle cx="${p.lx}" cy="${p.ly + 8}" r="6" fill="${ORANGE}"/><text x="${p.lx}" y="${p.ly + 11.5}" text-anchor="middle" class="sc-badge">${nc}</text>` : ''}</g>`);
   }
   for (const n of m.nodes) {
@@ -33,8 +38,8 @@ export function drawSchema(m: CanvasModel, boxes: Map<string, Box> = m.lay.boxes
     const dash = DASH.has(n.kind) || (!human && !auto) ? 'stroke-dasharray="5 3"' : '';
     const shape = n.kind === 'décision' ? `<path d="M10 0H${w - 10}L${w} ${h / 2}L${w - 10} ${h}H10L0 ${h / 2}Z"` : `<rect width="${w}" height="${h}" rx="${ROUND.has(n.kind) ? h / 2 : 2}"`;
     const dm = m.type === 'sequence' ? DATE_HEAD.exec(n.label) : null, main = dm ? n.label.slice(dm[0].length).trim() || n.label : n.label;
-    const sub = `${dm ? dm[1] : n.kind}${n.group && m.type !== 'carte' && m.type !== 'sequence' ? ' · ' + n.group.split('/').pop() : ''}${!human && !auto ? ' · ◆ ' + n.by : ''}`;
-    out.push(`<g data-n="${esc(n.id)}" class="sc-node" transform="translate(${b.x} ${b.y})"><title>${esc(n.label)}${n.note ? '\n' + esc(n.note) : ''}</title>${shape} fill="var(--bg)" stroke="${stroke}" stroke-opacity="${so}" stroke-width="${sw}" ${dash}/>`
+    const kids = m.inner?.get(n.id) ?? 0, sub = kids ? `${kids} dedans` : `${dm ? dm[1] : n.kind}${n.group && m.type !== 'carte' && m.type !== 'sequence' ? ' · ' + n.group.split('/').pop() : ''}${!human && !auto ? ' · ◆ ' + n.by : ''}`;
+    out.push(`<g data-n="${esc(n.id)}" class="sc-node" transform="translate(${b.x} ${b.y})"><title>${esc(n.label)}${n.note ? '\n' + esc(n.note) : ''}${kids ? '\nDouble-clic : ouvrir' : ''}</title>${kids ? `<rect x="4" y="5" width="${w}" height="${h}" rx="4" fill="var(--bg)" stroke="currentColor" stroke-opacity=".35"/>` : ''}${shape} fill="var(--bg)" stroke="${stroke}" stroke-opacity="${so}" stroke-width="${sw}" ${dash}/>`
       + `${n.kind === 'donnée' ? `<line x1="7" x2="7" y1="7" y2="${h - 7}" stroke="currentColor" stroke-opacity=".5"/>` : ''}<text x="${w / 2}" y="20" text-anchor="middle" class="sc-nl"${auto ? ' fill-opacity=".8"' : ''}>${esc(fitText(main, w))}</text><text x="${w / 2}" y="35" text-anchor="middle" class="sc-nk">${esc(fitText(sub, w, 6.2))}</text>`
       + `${nc ? `<circle cx="${w - 2}" cy="2" r="8" fill="${ORANGE}"/><text x="${w - 2}" y="5.5" text-anchor="middle" class="sc-badge">${nc}</text>` : ''}${sel ? `<circle data-h="${esc(n.id)}" cx="${w + 9}" cy="${h / 2}" r="15" fill="transparent" class="sc-handle"/><circle data-h="${esc(n.id)}" cx="${w + 9}" cy="${h / 2}" r="6.5" fill="${ORANGE}" class="sc-handle"><title>Glisser vers un autre élément pour les relier</title></circle>` : ''}</g>`);
   }
@@ -56,7 +61,7 @@ export function mount2d(host: HTMLElement, cb: CanvasCb): Canvas2d {
   const fit = (all = false): void => {
     if (!model) return; const r = host.getBoundingClientRect(); const W = Math.max(200, r.width), H = Math.max(200, r.height);
     // tout voir si c'est lisible ; sinon taille lisible minimale, calé sur le début (en haut à gauche) et on se déplace
-    const k = Math.max(all ? 0.15 : 0.8, Math.min(1.2, Math.min((W - 30) / Math.max(1, model.lay.w), (H - 50) / Math.max(1, model.lay.h))));
+    const k = Math.max(all ? 0.15 : model.minFit ?? 0.8, Math.min(1.2, Math.min((W - 30) / Math.max(1, model.lay.w), (H - 50) / Math.max(1, model.lay.h))));
     const cw = model.lay.w * k, ch = model.lay.h * k;
     view = { k, x: cw <= W ? (W - cw) / 2 : 8, y: ch <= H ? Math.max(8, (H - ch) / 2) : 8 }; apply();
   };
@@ -90,7 +95,7 @@ export function mount2d(host: HTMLElement, cb: CanvasCb): Canvas2d {
     if (d.moved) { const b = boxes.get(d.id); if (b) cb.move(d.id, b.x, b.y); } else cb.select(`n:${d.id}`);
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-  svg.addEventListener('dblclick', (ev) => { const n = (ev.target as Element).closest('[data-n]'); if (n) { cb.select(`n:${n.getAttribute('data-n')}`, true); return; } if ((ev.target as Element).closest('[data-e]')) return; const [x, y] = toWorld(ev); cb.add(x, y); });
+  svg.addEventListener('dblclick', (ev) => { const n = (ev.target as Element).closest('[data-n]'); if (n) { const id = n.getAttribute('data-n')!; if (!cb.open?.(id)) cb.select(`n:${id}`, true); return; } if ((ev.target as Element).closest('[data-e]')) return; const [x, y] = toWorld(ev); cb.add(x, y); });
   svg.addEventListener('wheel', (ev) => { ev.preventDefault(); const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top; const k = Math.max(0.15, Math.min(3, view.k * (ev.deltaY > 0 ? 0.9 : 1.11))); view.x = mx - (mx - view.x) * (k / view.k); view.y = my - (my - view.y) * (k / view.k); view.k = k; apply(); }, { passive: false });
   bar.addEventListener('click', (ev) => { const z = (ev.target as HTMLElement).closest<HTMLElement>('[data-z]')?.dataset.z; if (!z) return; ev.stopPropagation(); if (z === 'fit') { fit(true); return; } const r = svg.getBoundingClientRect(), mx = r.width / 2, my = r.height / 2, k = Math.max(0.15, Math.min(3, view.k * (z === 'in' ? 1.25 : 0.8))); view.x = mx - (mx - view.x) * (k / view.k); view.y = my - (my - view.y) * (k / view.k); view.k = k; apply(); });
   const onKey = (ev: KeyboardEvent): void => {

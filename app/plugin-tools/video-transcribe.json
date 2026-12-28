@@ -7,7 +7,7 @@
    "properties": {
     "path": {
      "type": "string",
-     "description": "Media path inside the Studio folder, as listed by video_list."
+     "description": "Media path inside the Studio folder, as listed by video_list, or \"last\" = the last video the human dropped."
     },
     "from": {
      "type": "number",

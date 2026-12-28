@@ -1,8 +1,9 @@
 /** Mises en page des quatre types de schéma (2D) et leur équivalent 3D. Pures et déterministes : mêmes données, mêmes positions ; aucune boîte ne se chevauche. */
 import type { SType } from './schema';
+import { mainLinks, place } from './mapLayout';
 
 export interface LNode { id: string; label: string; kind: string; group?: string; order?: number }
-export interface LEdge { from: string; to: string; label?: string }
+export interface LEdge { from: string; to: string; label?: string; n?: number }
 export interface Box { id: string; x: number; y: number; w: number; h: number }
 export interface Lay { type: SType; boxes: Map<string, Box>; w: number; h: number; lanes: { label: string; y: number; h: number }[]; clusters: { label: string; x: number; y: number; w: number; h: number }[]; ticks: { x: number; label: string }[]; lane0: number }
 
@@ -67,7 +68,10 @@ function isolatedGrid(boxes: Map<string, Box>, iso: LNode[], top: number, maxW: 
 }
 
 /** Flux : rangs de gauche à droite. Architecture : rangs de haut en bas (les points d'entrée en haut, les fondations en bas), rangs trop longs repliés. */
+/** Au-delà, chercher le moins de croisements prendrait trop de temps. */
+const NEAT = 60;
 function layered(type: 'flux' | 'archi', nodes: LNode[], edges: LEdge[]): Lay {
+  if (type === 'archi' && nodes.length <= NEAT) return finish(type, place(nodes.map((n) => ({ id: n.id, w: nodeW(n.label), h: NODE_H })), mainLinks(nodes.map((n) => n.id), edges)).boxes);
   const linked = new Set<string>(); for (const e of edges) { linked.add(e.from); linked.add(e.to); }
   const main = nodes.filter((n) => linked.has(n.id)), iso = nodes.filter((n) => !linked.has(n.id));
   const r = ranks(main, edges), byId = new Map(nodes.map((n) => [n.id, n]));

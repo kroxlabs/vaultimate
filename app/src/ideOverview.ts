@@ -32,7 +32,7 @@ export const readable = (label: string): string => {
 
 export interface Overview { name: string; items: Item[] | null; commits: { a: string; w: string; s: string }[]; changed: number; tasks: Task[]; descriptions: Descriptions; open: string; error: string }
 export function overviewHtml(o: Overview): string {
-  const head = `<div class="fhead"><div><div class="cap">IDE · ${esc(o.name)}</div><div class="h1" style="font-size:34px">Vue d’ensemble</div></div>${o.items?.length ? '<div class="btns"><button class="btn fill" data-ide-schema>Voir en schéma</button></div>' : ''}</div>`;
+  const head = `<div class="fhead"><div><div class="cap">IDE · ${esc(o.name)}</div><div class="h1" style="font-size:34px">Vue d’ensemble</div></div>${o.items?.length ? '<div class="btns"><button class="btn fill" data-ide-schema>Voir la carte</button></div>' : ''}</div>`;
   if (o.error) return `<div class="cmd">${head}<div class="empty">${esc(o.error)}</div></div>`;
   if (!o.items) return `<div class="cmd">${head}<div class="empty">Lecture du projet…</div></div>`;
   const groups = GROUPS.map(([g]) => ({ g, list: o.items!.filter((i) => i.group === g) })).filter((x) => x.list.length);
@@ -44,14 +44,4 @@ export function overviewHtml(o: Overview): string {
     ${groups.map((x) => `<div class="panel"><button class="ovh" data-ov="${x.g}" aria-expanded="${o.open === x.g}"><span>${WORDS[x.g][0]} <span class="cap">${x.list.length}</span></span><span>${o.open === x.g ? '▾' : '▸'}</span></button>
       ${o.open === x.g ? x.list.slice(0, 200).map((i) => `<div class="row"><span><b>${esc(readable(i.label))}</b></span><span class="cap" style="text-transform:none">${esc(o.descriptions[i.label] ?? WORDS[x.g][1])}</span></div>`).join('') : ''}</div>`).join('')}
     ${groups.length ? '<div class="cap" style="text-transform:none">Demande à une IA : « explique-moi chaque partie du projet en une phrase ». Ses phrases remplacent les phrases générales.</div>' : '<div class="empty">Rien de reconnu dans ce dossier pour l’instant.</div>'}</div>`;
-}
-/** La structure en étapes et liens : le projet, ses familles, quelques éléments de chacune. */
-export function structureFlow(o: Overview): { title: string; summary: string; nodes: { id: string; label: string; kind: string; note?: string }[]; edges: string[] } {
-  const nodes: { id: string; label: string; kind: string; note?: string }[] = [{ id: 'projet', label: o.name, kind: 'done' }], edges: string[] = [];
-  for (const [g] of GROUPS) {
-    const list = (o.items ?? []).filter((i) => i.group === g); if (!list.length) continue;
-    nodes.push({ id: g, label: `${WORDS[g][0]} (${list.length})`, kind: g === 'tables' ? 'data' : 'decision' }); edges.push(`projet -> ${g}`);
-    list.slice(0, 4).forEach((i, k) => { nodes.push({ id: `${g}${k}`, label: readable(i.label), kind: g === 'tables' ? 'data' : 'step', note: o.descriptions[i.label] }); edges.push(`${k ? `${g}${k - 1}` : g} -> ${g}${k}`); });
-  }
-  return { title: `Structure de ${o.name}`, summary: 'Les grandes parties du projet, et quelques exemples de chacune.\nDéplace, commente, puis renvoie à ton IA.', nodes: nodes.slice(0, 40), edges };
 }

@@ -66,7 +66,7 @@ pub fn studio_clip_encode(root: String, dir: String, fps: f64, audio: Option<Str
     let mut run = cmd("ffmpeg");
     run.args(["-hide_banner", "-loglevel", "error", "-y", "-framerate", &format!("{fps}"), "-i"]).arg(folder.join("f%05d.png"));
     if let Some(rel) = &audio { run.arg("-i").arg(safe_join(&root, rel)?); }
-    run.args(["-vf", &format!("scale={OUT_WIDTH}:{OUT_HEIGHT}:flags=lanczos,fps={OUT_FPS},format=yuv420p"), "-c:v"]).args(&encoder.args);
+    run.args(["-vf", &format!("scale={OUT_WIDTH}:{OUT_HEIGHT}:flags=lanczos:out_range=tv,fps={OUT_FPS},format=yuv420p"), "-c:v"]).args(&encoder.args);
     if audio.is_some() { run.args(["-c:a", "aac", "-b:a", "160k", "-shortest"]); } else { run.arg("-an"); }
     run.args(["-movflags", "+faststart"]).arg(&target);
     let done = run.output().map_err(|_| "ffmpeg est introuvable.".to_string())?;
