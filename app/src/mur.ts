@@ -1,6 +1,6 @@
 /** Vue en direct : un mur d'écrans dessiné sur un canvas, alimenté par les vraies données de l'espace.
  *  Noir, blanc et gris ; l'orange ne montre qu'un problème. Rien n'est inventé : pas de donnée, pas de point. */
-
+import { locale } from './i18n';
 export interface MurData {
   kpis: { label: string; n: number; alert?: boolean }[];
   /** Une valeur écrite : d'où elle vient (dossier), son rang, et si elle contredit une autre. */
@@ -139,7 +139,7 @@ export class Mur {
       x.beginPath(); x.roundRect(node.x, node.y - nh / 2, nw, nh, 7); x.fillStyle = this.c.bg; x.fill();
       x.strokeStyle = node.bad ? this.c.alert : this.c.line; x.stroke();
       x.font = '400 11px "VA Mono", monospace'; x.fillStyle = this.c.soft; x.textAlign = 'right';
-      const num = node.n.toLocaleString('fr-FR'); x.fillText(num, node.x + nw - 8, node.y);
+      const num = node.n.toLocaleString(locale()); x.fillText(num, node.x + nw - 8, node.y);
       x.font = '500 12px "VA Sans", sans-serif'; x.fillStyle = node.bad ? this.c.alert : this.c.ink; x.textAlign = 'left';
       x.fillText(this.clip(x, node.label, nw - x.measureText(num).width - 26), node.x + 9, node.y);
     }
@@ -173,7 +173,7 @@ export class Mur {
       this.frameBox(x, box);
       x.textAlign = 'left'; x.textBaseline = 'alphabetic';
       x.fillStyle = item.alert ? this.c.alert : this.c.ink; x.font = `600 ${this.w < 560 ? 26 : 34}px "VA Sans", sans-serif`;
-      x.fillText(Math.round(item.n * ease).toLocaleString('fr-FR'), box[0] + 16, box[1] + (this.w < 560 ? 38 : 50));
+      x.fillText(Math.round(item.n * ease).toLocaleString(locale()), box[0] + 16, box[1] + (this.w < 560 ? 38 : 50));
       x.fillStyle = this.c.soft; x.font = '400 12px "VA Sans", sans-serif'; x.fillText(item.label, box[0] + 16, box[1] + (this.w < 560 ? 62 : 74));
       // Sous le chiffre, la répartition des valeurs par dossier, en petites barres.
       const parts = this.data!.matrix.v.map((r) => r.reduce((p, q) => p + q, 0)), top = Math.max(1, ...parts);
@@ -237,7 +237,7 @@ export class Mur {
       const room = tw0 - label - 70, len = room * (r.n / most) * Math.max(0, Math.min(1, born * 1.6 - i * 0.07));
       x.globalAlpha = 0.12 * ease; x.fillRect(tx + 16 + label, y - 3, room, 6);
       x.globalAlpha = 0.85 * ease; x.fillRect(tx + 16 + label, y - 3, len, 6);
-      x.globalAlpha = ease; x.fillStyle = this.c.soft; x.font = '400 11px "VA Mono", monospace'; x.textAlign = 'right'; x.fillText(r.n.toLocaleString('fr-FR'), tx + tw0 - 16, y);
+      x.globalAlpha = ease; x.fillStyle = this.c.soft; x.font = '400 11px "VA Mono", monospace'; x.textAlign = 'right'; x.fillText(r.n.toLocaleString(locale()), tx + tw0 - 16, y);
     });
     x.globalAlpha = 1;
     if (!d.top.length) this.empty(x, b.top, 'Aucune valeur écrite pour l’instant.');
@@ -273,7 +273,7 @@ export class Mur {
     const sweep = (t * 0.25) % 1;
     x.globalAlpha = 0.25 * ease; x.fillStyle = this.c.ink; x.fillRect(ax + 16 + sweep * (aw - 32), ay + 40, 1, ah - 60);
     x.globalAlpha = 1; x.textAlign = 'left'; x.font = '600 26px "VA Sans", sans-serif';
-    x.fillText(d.series.reduce((p, q) => p + q, 0).toLocaleString('fr-FR'), ax + 16, ay + 60);
+    x.fillText(d.series.reduce((p, q) => p + q, 0).toLocaleString(locale()), ax + 16, ay + 60);
 
     const [lx, ly, lw, lh] = b.log, rows = d.journal.slice(0, 40), row = 22, room = lh - 44;
     if (!rows.length) { this.empty(x, b.log, 'Dès qu’une IA travaille, ce qu’elle fait défile ici.'); return; }
@@ -284,7 +284,7 @@ export class Mur {
       const y = ly + 48 + i * row - roll;
       if (y < ly + 24 || y > ly + lh + row || (!roll && i >= rows.length)) continue;
       const e = rows[i % rows.length]!;
-      x.globalAlpha = ease; x.fillStyle = this.c.soft; x.fillText(new Date(e.t).toLocaleTimeString('fr-FR'), lx + 16, y);
+      x.globalAlpha = ease; x.fillStyle = this.c.soft; x.fillText(new Date(e.t).toLocaleTimeString(locale()), lx + 16, y);
       x.fillStyle = e.alert ? this.c.alert : this.c.ink; x.fillText(e.text.slice(0, Math.floor((lw - 120) / 7.3)), lx + 100, y);
     }
     x.restore(); x.globalAlpha = 1;

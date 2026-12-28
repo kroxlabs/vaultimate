@@ -1,4 +1,5 @@
 /** Tableau de bord Command : l'état du vault et de l'agent d'un coup d'œil. SVG et CSS seulement, noir et blanc, alerte en rouge. */
+import { locale } from './i18n';
 import type { Registry } from '../../src/core/facts/registry';
 import type { Line } from './flux';
 
@@ -10,7 +11,7 @@ export interface CommandData {
   wall: boolean;
 }
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 const STAND: Record<string, string> = { decision: 'Décision', record: 'Fiche', journal: 'Journal', proposal: 'Proposition', archive: 'Archive' };
 
 /** Événements par minute sur les 30 dernières minutes (l'agent et le MCP). */
@@ -58,7 +59,7 @@ export function commandView(d: CommandData): string {
       <div class="panel"><div class="cap">Connexion des IA</div><div class="big">${d.mcpOn ? '<i class="sdot"></i>Actif' : '<i class="gdot"></i>Coupé'}</div><div class="cap">${d.mcpPort ? 'sur cet ordinateur' : 'non démarré'} · ${fmt(d.mcpCalls.length)} appel${d.mcpCalls.length > 1 ? 's' : ''} reçu${d.mcpCalls.length > 1 ? 's' : ''}</div><button class="btn" data-tab="connecteurs" style="margin-top:8px">Connecteurs</button></div>
       <div class="panel"><div class="cap">Choses nommées par dossier</div>${bars(folders, Math.max(1, ...folders.map((f) => f.n)))}</div>
       <div class="panel"><div class="cap">Rang des valeurs écrites</div>${bars(standRows, Math.max(1, ...standRows.map((r) => r.n)))}</div>
-      <div class="panel"><div class="cap">À trancher</div>${conflicts.length ? conflicts.slice(0, 6).map((e) => `<button class="lnk" data-entity="${esc(e.key)}" data-goto="faits"><span>${esc(e.label)}</span><span class="cap">${esc(e.folder)} <i class="adot"></i></span></button>`).join('') : '<div class="cap">Aucune contradiction.</div>'}</div>
-      <div class="panel wide"><div class="cap">Dernière activité de l'agent</div>${recent.length ? recent.map((l) => `<div class="ev${l.who === 'warn' ? ' warn' : l.who === 'you' ? ' you' : ''}"><span class="mono t">${new Date(l.t).toLocaleTimeString('fr-FR')}</span><span class="vb">${esc(l.verb)}</span><span class="tg">${esc(l.target)}</span><span class="cap mt">${esc(l.meta)}</span></div>`).join('') : `<div class="cap" style="padding:10px 0">${d.live ? 'Aucune session pour l\'instant.' : 'Simule un agent dans l\'onglet Flux pour voir ce panneau vivre.'}</div>`}</div>
+      <div class="panel"><div class="cap">À trancher</div>${conflicts.length ? conflicts.slice(0, 6).map((e) => `<button class="lnk" data-entity="${esc(e.key)}" data-goto="faits"><span translate="no">${esc(e.label)}</span><span class="cap">${esc(e.folder)} <i class="adot"></i></span></button>`).join('') : '<div class="cap">Aucune contradiction.</div>'}</div>
+      <div class="panel wide"><div class="cap">Dernière activité de l'agent</div>${recent.length ? recent.map((l) => `<div class="ev${l.who === 'warn' ? ' warn' : l.who === 'you' ? ' you' : ''}"><span class="mono t">${new Date(l.t).toLocaleTimeString(locale())}</span><span class="vb">${esc(l.verb)}</span><span class="tg">${esc(l.target)}</span><span class="cap mt">${esc(l.meta)}</span></div>`).join('') : `<div class="cap" style="padding:10px 0">${d.live ? 'Aucune session pour l\'instant.' : 'Simule un agent dans l\'onglet Flux pour voir ce panneau vivre.'}</div>`}</div>
     </div></div>`}`;
 }

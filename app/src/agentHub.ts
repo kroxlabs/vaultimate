@@ -1,5 +1,6 @@
 /** « Mes IA » : les connexions, qui fait quoi, et les règles de réveil.
  *  Une IA ne modifie rien de tout cela : aucun outil ne l'écrit. Pur : sans DOM. */
+import { locale } from './i18n';
 import type { Job } from './jobs';
 
 export type ConnKind = 'api' | 'account' | 'generator';
@@ -153,7 +154,7 @@ export function hubView(h: Hub, conns: Conn[], connected: string[], ui: HubUi, n
 
   const cards = conns.map((c) => {
     const state = c.kind === 'generator' ? 'Enregistré. Vaultimate ne sait pas encore le faire travailler.' : canRun(c) ? (c.kind === 'account' ? `Utilise ${ACCOUNTS[c.provider as AiAccount]?.uses ?? 'Claude Code'}, installé sur ce PC, avec ton abonnement.` : c.hasKey ? 'Clé enregistrée sur ce PC (chiffrée par Windows ; ailleurs, dans un fichier lisible par toi seul).' : 'Sur ce PC, sans clé.') : !c.model ? 'Il manque le modèle : modifie la connexion.' : 'Il manque la clé : modifie la connexion.';
-    return `<article class="panel hub-card"><div class="job-head"><b>${esc(c.name)}</b><span class="job-st">${KIND_LABEL[c.kind]}</span></div><div class="cap">${esc([c.model, c.kind === 'account' ? '' : c.url].filter(Boolean).join(' · '))}</div><p class="job-note">${state}</p>
+    return `<article class="panel hub-card"><div class="job-head"><b translate="no">${esc(c.name)}</b><span class="job-st">${KIND_LABEL[c.kind]}</span></div><div class="cap">${esc([c.model, c.kind === 'account' ? '' : c.url].filter(Boolean).join(' · '))}</div><p class="job-note">${state}</p>
       <div class="btns">${c.kind === 'api' ? `<button class="btn" data-hub="test|${esc(c.name)}"${ui.busy ? ' disabled' : ''}>${ui.busy === c.name ? 'Essai en cours…' : 'Tester la connexion'}</button>` : ''}<button class="btn" data-hub="edit|${esc(c.name)}">Modifier</button><button class="btn" data-hub="remove|${esc(c.name)}">Retirer</button></div></article>`;
   }).join('');
 
@@ -174,11 +175,11 @@ export function hubView(h: Hub, conns: Conn[], connected: string[], ui: HubUi, n
   const wakeRows = conns.filter((c) => c.kind !== 'generator').map((c) => {
     const r = ruleOf(h, c.name), box = (key: string, on: boolean, t: string): string => `<label class="hub-check"><input type="checkbox" data-hub-rule="${esc(c.name)}|${key}"${on ? ' checked' : ''}> ${esc(t)}</label>`;
     const num = (key: 'perDay' | 'minutes', t: string, max: number): string => `<label class="hub-check">${t} <input type="number" min="1" max="${max}" value="${r[key]}" data-hub-rule="${esc(c.name)}|${key}"></label>`;
-    return `<article class="panel hub-card"><b>${esc(c.name)}</b>${box('wake', r.wake, 'Vaultimate peut la réveiller')}${r.wake ? `<div class="cap">Pour quels outils</div><div class="hub-line">${WAKE_TOOLS.map((t) => box(`tool:${t}`, r.tools.includes(t), TOOL_LABEL[t])).join('')}</div>
+    return `<article class="panel hub-card"><b translate="no">${esc(c.name)}</b>${box('wake', r.wake, 'Vaultimate peut la réveiller')}${r.wake ? `<div class="cap">Pour quels outils</div><div class="hub-line">${WAKE_TOOLS.map((t) => box(`tool:${t}`, r.tools.includes(t), TOOL_LABEL[t])).join('')}</div>
       <div class="hub-line">${box('ask', r.ask, 'Me demander avant chaque réveil')}${num('perDay', 'Réveils par jour', 50)}${num('minutes', 'Minutes par travail', 120)}</div>
       <div class="cap">${runsToday(h, c.name, now)} réveil(s) aujourd’hui${canRun(c) ? '' : ' · connexion incomplète'}</div>` : ''}</article>`;
   }).join('');
-  const journal = h.runs.slice(-12).reverse().map((r) => `<div class="row hub-run"><span><b>${esc(r.ai)}</b> · ${esc(r.title)}<br><span class="cap">${esc(ago(r.start, now))}${r.note ? ` · ${esc(r.note)}` : ''}${r.tokens ? ` · ${r.tokens.toLocaleString('fr-FR')} jetons` : ''}</span></span><span class="job-st">${RUN_LABEL[r.status]}</span></div>`).join('');
+  const journal = h.runs.slice(-12).reverse().map((r) => `<div class="row hub-run"><span><b>${esc(r.ai)}</b> · ${esc(r.title)}<br><span class="cap">${esc(ago(r.start, now))}${r.note ? ` · ${esc(r.note)}` : ''}${r.tokens ? ` · ${r.tokens.toLocaleString(locale())} jetons` : ''}</span></span><span class="job-st">${RUN_LABEL[r.status]}</span></div>`).join('');
 
   const names = [...new Set([...conns.map((c) => c.name), ...connected])];
   const who = CAPS.map((c) => {

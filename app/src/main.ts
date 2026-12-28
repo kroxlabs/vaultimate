@@ -5,10 +5,11 @@ import type { VaultIO } from '../../src/core/changes';
 import { planFix, type Plan } from './correct';
 import { conflictId, conflictsView, type Conflict } from './conflicts';
 import { aboutHtml } from './about';
+import { currentLang, locale, startLang, saveLang, isLang } from './i18n';
 import { finishGuide, guideDone, guideView as startGuideView, type GuideStep } from './guide';
 import { diskIO, memoryIO } from './io';
 import { factsBlock } from '../../src/core/agent/ask';
-import { demoVault } from './demo';
+import { demoVault, demoVaultEn } from './demo';
 import { perfNow } from './perf3d';
 import { mergeTasks, mergeMessages, mergeClaims } from './merge';
 import { analyse, grouped, simulated, wakeAct, wakeSaid, type Line } from './flux';
@@ -129,6 +130,9 @@ import { devBlank, envView, filesView, gitView, size, specFiles, specView, type 
 import { appendLines, attachDir, baseOf, embedLink, embedsByLine, extOf, isBlocked, isGenericName, kindOf as attachKindOf, pastedName, resolveEmbed, safeName as attachSafeName, uniquePath, type Embed } from './attach';
 import { embedsHtml, openPreview, type AttachHost, type AttachItem } from './attachView';
 
+// Avant tout affichage : la langue choisie, ou celle du système.
+await startLang();
+
 type Tab = View;
 interface TauriGlobal { core?: { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }; event?: { listen: (name: string, cb: (e: { payload: unknown }) => void) => Promise<unknown> } }
 const tauri = (window as unknown as { __TAURI__?: TauriGlobal }).__TAURI__;
@@ -224,7 +228,7 @@ const cc = (): Map<string, Slot[]> => cs().cache;
 const app = document.getElementById('app') as HTMLElement;
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 
 /* ---------- données ---------- */
 function slotsOf(key: string): Slot[] {
@@ -1681,7 +1685,7 @@ function clientsHtml(): string {
 }
 function catalogHtml(counts: Map<string, number>): string {
   const tools = TOOLS as ToolDef[];
-  return `<div class="cap" style="margin-top:6px">Outils exposés · ${tools.length}</div>${CATS.map(([name, about, test]) => { const list = tools.filter((t) => test(t.name)); return list.length ? `<div class="panel" style="gap:4px"><div class="cap">${esc(name)} · ${esc(about)}</div>${list.map((t) => `<div class="ev"><span class="mono t">${counts.get(t.name) ?? 0}×</span><span class="vb mono">${esc(t.name)}</span><span class="tg">${esc(firstSentence(t.description))}</span><span class="cap mt">${t.annotations?.readOnlyHint ? 'Lecture' : 'Écriture'}</span></div>`).join('')}</div>` : ''; }).join('')}`;
+  return `<div class="cap" style="margin-top:6px">Outils exposés · ${tools.length}</div>${CATS.map(([name, about, test]) => { const list = tools.filter((t) => test(t.name)); return list.length ? `<div class="panel" style="gap:4px"><div class="cap">${esc(name)} · ${esc(about)}</div>${list.map((t) => `<div class="ev"><span class="mono t">${counts.get(t.name) ?? 0}×</span><span class="vb mono" translate="no">${esc(t.name)}</span><span class="tg">${esc(firstSentence(t.description))}</span><span class="cap mt">${t.annotations?.readOnlyHint ? 'Lecture' : 'Écriture'}</span></div>`).join('')}</div>` : ''; }).join('')}`;
 }
 const notif = (ok: boolean, html: string): string => `<div class="notif${ok ? '' : ' fail'}" role="${ok ? 'status' : 'alert'}">${html}</div>`;
 /** Où en est la connexion : réussie, en échec ou en attente, avec la suite à faire. */
@@ -1725,7 +1729,7 @@ function connectView(): string {
       <div class="cap">Autotest : vérifier ici, sur cette machine, que tout fonctionne</div>
       <div class="btns"><button class="btn" data-act="mcp-selftest"${m.test.running || !m.enabled ? ' disabled' : ''}>${m.test.running ? 'Test en cours…' : 'Lancer l\'autotest'}</button></div>
       ${m.test.err ? `<div class="err"><i class="adot"></i>${esc(m.test.err)}</div>` : ''}
-      ${m.test.rows ? `<div class="evs">${m.test.rows.map((r) => `<div class="ev${r.ok ? '' : ' warn'}"><span class="mono t">${r.ok ? '✓' : '✗'}</span><span class="vb">${esc(r.name)}</span><span class="tg">${esc(r.detail)}</span></div>`).join('')}</div><div class="cap" style="text-transform:none">${m.test.rows.every((r) => r.ok) ? 'Tout est conforme.' : 'Au moins un contrôle échoue : copie le rapport (Réglages et aide › Rapport), il contient ce résultat.'}</div>` : '<div class="cap" style="text-transform:none;max-width:80ch">Vérifie la connexion et les droits. Rien n’est écrit dans tes notes.</div>'}
+      ${m.test.rows ? `<div class="evs">${m.test.rows.map((r) => `<div class="ev${r.ok ? '' : ' warn'}"><span class="mono t">${r.ok ? '✓' : '✗'}</span><span class="vb" translate="no">${esc(r.name)}</span><span class="tg">${esc(r.detail)}</span></div>`).join('')}</div><div class="cap" style="text-transform:none">${m.test.rows.every((r) => r.ok) ? 'Tout est conforme.' : 'Au moins un contrôle échoue : copie le rapport (Réglages et aide › Rapport), il contient ce résultat.'}</div>` : '<div class="cap" style="text-transform:none;max-width:80ch">Vérifie la connexion et les droits. Rien n’est écrit dans tes notes.</div>'}
       ${m.agent.trim() && cs().reg && canDisk(cs()) ? `<div class="cap">Réveiller cet agent sans MCP : sa boîte de réception est un fichier, mis à jour à chaque message ou tâche</div>
         <div class="cap" style="text-transform:none;max-width:80ch">Colle cette consigne dans le CLAUDE.md ou l’AGENTS.md du projet.</div>
         <pre class="out">${esc(inboxInstruction(wtName(m.agent), cs().source))}</pre>
@@ -1843,7 +1847,7 @@ function slotHtml(s: Slot, idx: number): string {
   </div>`;
 }
 
-const clock = (t: number): string => new Date(t).toLocaleTimeString('fr-FR');
+const clock = (t: number): string => new Date(t).toLocaleTimeString(locale());
 /** Dans « En direct » : où en est le travail qui suit une méthode. */
 function methodNow(): string {
   const sp = cs();
@@ -1889,7 +1893,7 @@ function factsView(): string {
   const shown = list.slice(0, 400);
   const items = shown.map((e) => {
     const n = (reg.bySubject.get(e.key) ?? []).length;
-    return `<button class="item" data-entity="${esc(e.key)}" ${st.entity === e.key ? 'aria-current="true"' : ''}><b><span>${esc(e.label)}</span>${hasConflict(e.key) ? '<span class="flag"><i class="adot"></i></span>' : ''}</b><span class="cap">${esc(folderOf(e))} · ${n} valeur${n > 1 ? 's' : ''}</span></button>`;
+    return `<button class="item" data-entity="${esc(e.key)}" ${st.entity === e.key ? 'aria-current="true"' : ''}><b><span translate="no">${esc(e.label)}</span>${hasConflict(e.key) ? '<span class="flag"><i class="adot"></i></span>' : ''}</b><span class="cap">${esc(folderOf(e))} · ${n} valeur${n > 1 ? 's' : ''}</span></button>`;
   }).join('');
   const ent = st.entity ? reg.entities.get(st.entity) : undefined;
   const detail = ent
@@ -2043,8 +2047,8 @@ function noteView(): string {
   const lines = (st.files.get(cur) ?? '').split('\n');
   const rs = noteRows(names, st.nfilter, st.nclosed);
   const items = rs.map((r) => r.kind === 'dir'
-    ? `<button class="tn dir" style="padding-left:${10 + r.depth * 16}px" data-ndir="${esc(r.path)}" aria-expanded="${r.open}">${icon(r.open ? 'collapse' : 'expand', 12).replace('<svg ', '<svg style="transform:rotate(' + (r.open ? '-90' : '0') + 'deg)" ')}${icon('folder', 15)}<span>${esc(r.name)}</span><span class="cap mono">${r.count}</span></button>`
-    : `<button class="tn file" style="padding-left:${26 + r.depth * 16}px" data-note="${esc(r.path)}" data-line="0" ${r.path === cur ? 'aria-current="true"' : ''}>${icon('file', 15)}<span>${esc(r.name)}</span></button>`).join('');
+    ? `<button class="tn dir" style="padding-left:${10 + r.depth * 16}px" data-ndir="${esc(r.path)}" aria-expanded="${r.open}">${icon(r.open ? 'collapse' : 'expand', 12).replace('<svg ', '<svg style="transform:rotate(' + (r.open ? '-90' : '0') + 'deg)" ')}${icon('folder', 15)}<span translate="no">${esc(r.name)}</span><span class="cap mono">${r.count}</span></button>`
+    : `<button class="tn file" style="padding-left:${26 + r.depth * 16}px" data-note="${esc(r.path)}" data-line="0" ${r.path === cur ? 'aria-current="true"' : ''}>${icon('file', 15)}<span translate="no">${esc(r.name)}</span></button>`).join('');
   const hit = st.note?.line ?? 0;
   const ao = originOf(cs(), cur); const aroot = ao ? realRoot(ao.sp) : ''; const arel = ao?.rel ?? cur; const aidx = aroot ? attachIdx.get(aroot) : undefined;
   const adir = arel.includes('/') ? arel.slice(0, arel.lastIndexOf('/')) : '';
@@ -2122,7 +2126,7 @@ function mountWall(): void {
   }
   const tags = [...values].sort((p, q) => Number(q.alert) - Number(p.alert) || q.month.localeCompare(p.month)).slice(0, 12).map((x) => ({ text: `${x.label} · ${x.value}`, from: x.from, to: x.to, alert: x.alert }));
   const lines = list.flatMap((sp) => sp.flux.lines), calls = st.mcp.calls;
-  const names = (m: string): string => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
+  const names = (m: string): string => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(locale(), { month: 'short', year: '2-digit' });
   mur.mount(slot, {
     kpis: [general ? { label: 'Espaces ouverts', n: list.length } : { label: 'Choses nommées', n: top.length }, { label: 'Notes', n: notes }, { label: 'Valeurs écrites', n: values.length }, { label: 'Conflits à trancher', n: conflicts, alert: conflicts > 0 }, { label: 'Actions des IA', n: lines.length + calls.length }],
     values, targets: Object.values(RANKS), fromTitle: general ? 'espace → rang' : 'dossier → rang',
@@ -2163,6 +2167,8 @@ function chooseFix(id: string, keep: number | null, custom: string): void {
 }
 /* ---------- guide de premier démarrage ---------- */
 let guideStep: GuideStep | null = !guideDone() && !openList().length && !localStorage.getItem('vh-last') ? 'notes' : null;
+/** L'exemple suit la langue de l'interface (en français, ou en anglais pour les autres). */
+function loadExample(): void { const fr = currentLang() === 'fr'; load(fr ? demoVault() : demoVaultEn(), fr ? 'Ferme des Alizés' : 'Trade Winds Farm', 'démonstration'); }
 async function guideAct(act: string): Promise<void> {
   if (act === 'restart') { guideStep = 'notes'; st.error = ''; render(); return; }
   if (act === 'done') { finishGuide(); guideStep = null; st.tab = 'accueil'; render(); return; }
@@ -2170,7 +2176,7 @@ async function guideAct(act: string): Promise<void> {
   if (act === 'skip') { guideStep = 'fin'; render(); return; }
   const before = spaces.size;
   st.error = '';
-  if (act === 'demo') load(demoVault(), 'Ferme des Alizés', 'démonstration');
+  if (act === 'demo') loadExample();
   else if (act === 'open') await openFolder();
   else if (act === 'new' && invoke) {
     try {
@@ -2215,14 +2221,14 @@ const nameOf = (v: string): string => v.split(/[\\/]/).filter(Boolean).pop() ?? 
 function espacesView(): string {
   const last = localStorage.getItem('vh-last');
   const open = reals().filter((x) => x.reg);
-  const cards = open.map((sp) => { const t = spaceStats(sp); return `<div class="panel space${sp === cs() ? ' on' : ''}"><div class="cap"><i class="sdot"></i>Ouvert · ${sp.source === 'démonstration' ? 'Démonstration' : 'Local'}</div><div class="big">${esc(sp.label)}</div>
+  const cards = open.map((sp) => { const t = spaceStats(sp); return `<div class="panel space${sp === cs() ? ' on' : ''}"><div class="cap"><i class="sdot"></i>Ouvert · ${sp.source === 'démonstration' ? 'Démonstration' : 'Local'}</div><div class="big" translate="no">${esc(sp.label)}</div>
       <div class="cap" style="text-transform:none">${fmt(t.notes)} notes · ${fmt(t.facts)} valeurs · ${t.conflicts ? `<span class="flag"><i class="adot"></i>${t.conflicts} conflit(s)</span>` : 'aucun conflit'}</div>${extBars(sp.inventory)}
       <div class="chips" style="padding:0"><button class="chip" data-spuni="${esc(sp.id)}" aria-pressed="${!uniOff.has(sp.id)}" title="Inclure cet espace dans le vault unifié">Dans le vault unifié</button></div>
       <div class="cap">Environnements où cet espace apparaît</div><div class="chips" style="padding:0">${shownEnvs().filter((e) => SPACE_ENVS.includes(e.id)).map((e) => `<button class="chip" data-spenv="${esc(sp.id)}|${e.id}" aria-pressed="${envsOf(sp.id).includes(e.id)}">${esc(e.label)}</button>`).join('')}</div>
       <div class="btns"><button class="btn fill" data-space="${esc(sp.id)}">Entrer</button><button class="btn" data-close="${esc(sp.id)}">Fermer</button></div></div>`; }).join('');
   const u = spaces.get(UNI);
   const uniCard = u ? `<div class="panel space${u === cs() ? ' on' : ''}"><div class="cap"><i class="sdot"></i>Un seul vault · ${uniMembers().length} espaces</div><div class="big">${esc(UNI_LABEL)}</div><div class="cap" style="text-transform:none">${fmt(spaceStats(u).notes)} notes · ${fmt(spaceStats(u).facts)} valeurs · ${spaceStats(u).conflicts ? `<span class="flag"><i class="adot"></i>${spaceStats(u).conflicts} conflit(s)</span>` : 'aucun conflit'}</div><div class="cap" style="text-transform:none">${uniMembers().map((m) => esc(m.label)).join(' · ')}</div><div class="btns"><button class="btn fill" data-space="${UNI}">Entrer</button></div></div>` : '';
-  const recents = st.vaults.filter((v) => !spaces.has(v)).map((v) => `<div class="panel space"><div class="cap">Local · enregistré</div><div class="big">${esc(nameOf(v))}</div><div class="cap" style="text-transform:none;overflow-wrap:anywhere">${esc(v)}</div><div class="btns"><button class="btn" data-vault="${esc(v)}">Ouvrir</button><button class="btn" data-unvault="${esc(v)}" aria-label="Retirer de la liste">Retirer</button></div></div>`).join('');
+  const recents = st.vaults.filter((v) => !spaces.has(v)).map((v) => `<div class="panel space"><div class="cap">Local · enregistré</div><div class="big" translate="no">${esc(nameOf(v))}</div><div class="cap" style="text-transform:none;overflow-wrap:anywhere">${esc(v)}</div><div class="btns"><button class="btn" data-vault="${esc(v)}">Ouvrir</button><button class="btn" data-unvault="${esc(v)}" aria-label="Retirer de la liste">Retirer</button></div></div>`).join('');
   return `<div class="cmd"><div class="fhead"><div><div class="h1" style="font-size:34px">Projets</div></div></div>
     <div class="cap" style="text-transform:none;letter-spacing:.03em;max-width:70ch">Un projet est un dossier : notes, code ou montage. Tu peux en ouvrir plusieurs.</div>
     <div class="btns"><button class="btn fill" data-act="open">Ouvrir un dossier…</button>${last && invoke && !spaces.has(last) ? `<button class="btn" data-act="last">REPRENDRE · ${esc(nameOf(last))}</button>` : ''}<button class="btn" data-act="demo">Espace de démonstration</button></div>
@@ -2238,7 +2244,7 @@ function generalView(): string {
   const calls = open.reduce((a, x) => a + x.flux.tools, 0) + st.mcp.calls.length;
   const files = open.reduce((a, x) => a + x.inventory.reduce((y, z) => y + z[1], 0), 0);
   const kpi = (l: string, n: number, sub: string, bad = false): string => `<div class="kpi${bad ? ' bad' : ''}"><div class="cap">${l}</div><div class="kn mono">${fmt(n)}</div><div class="cap ks">${sub}</div></div>`;
-  const cards = rows.map(({ sp, t }) => `<button class="panel space card" data-space="${esc(sp.id)}"><div class="cap" style="display:flex;justify-content:space-between"><span>Espace</span><span class="mono">${t.conflicts ? `<span class="flag"><i class="adot"></i>${t.conflicts}</span>` : '●'}</span></div><div class="big">${esc(sp.label)}</div>
+  const cards = rows.map(({ sp, t }) => `<button class="panel space card" data-space="${esc(sp.id)}"><div class="cap" style="display:flex;justify-content:space-between"><span>Espace</span><span class="mono">${t.conflicts ? `<span class="flag"><i class="adot"></i>${t.conflicts}</span>` : '●'}</span></div><div class="big" translate="no">${esc(sp.label)}</div>
     <div class="cap" style="text-transform:none">${fmt(t.notes)} notes · ${fmt(t.facts)} valeurs · ${fmt(sp.flux.sessions)} session(s) agent</div>${extBars(sp.inventory)}</button>`).join('');
   return `<div class="cmd"><div class="fhead"><div><div class="cap">Général · ${open.length} espace${open.length > 1 ? 's' : ''} ouvert${open.length > 1 ? 's' : ''}</div><div class="h1" style="font-size:34px">Tableau de bord</div></div></div>
     ${open.length ? `<div class="btns"><div class="chips" style="padding:0"><button class="chip" data-mur="1" aria-pressed="${wallOn()}">Vue en direct</button><button class="chip" data-mur="0" aria-pressed="${!wallOn()}">Détails</button></div>${tot.c ? '<button class="btn fill" data-tab="conflits">Régler les conflits</button>' : ''}</div>` : ''}
@@ -2277,7 +2283,7 @@ function iaBlock(f: IaFilter, picker: boolean, tall: boolean): string {
   const chips = picker ? `<div class="chips" style="padding:0">${IA_FILTERS.map((x) => `<button class="chip" data-iaf="${x.id}" aria-pressed="${x.id === f}">${x.label}</button>`).join('')}</div>` : '';
   const d = iaDescribe(sc, st.iaSel);
   const file = d && st.iaSel?.startsWith('fichier:') ? st.iaSel.slice(8) : '';
-  const det = d ? `<div class="iadet"><div><div class="cap">${esc(d.kind)}</div><div class="big" style="font-size:18px">${esc(d.title)}</div>${d.detail ? `<div class="cap" style="text-transform:none">${esc(d.detail)}</div>` : ''}</div><div class="cap" style="text-transform:none;line-height:1.7">${d.links.map(esc).join('<br>') || 'Aucun lien'}</div>${file && st.files.has(file) ? `<button class="btn" data-note="${esc(file)}" data-line="0">Ouvrir la note</button>` : ''}</div>` : '';
+  const det = d ? `<div class="iadet"><div><div class="cap">${esc(d.kind)}</div><div class="big" style="font-size:18px" translate="no">${esc(d.title)}</div>${d.detail ? `<div class="cap" style="text-transform:none">${esc(d.detail)}</div>` : ''}</div><div class="cap" style="text-transform:none;line-height:1.7">${d.links.map(esc).join('<br>') || 'Aucun lien'}</div>${file && st.files.has(file) ? `<button class="btn" data-note="${esc(file)}" data-line="0">Ouvrir la note</button>` : ''}</div>` : '';
   const scene = sc.graph.nodes.length ? `<div class="gx mini${tall ? ' tall' : ''}" id="gxi"><div class="gxleg cap">${sc.graph.nodes.length} éléments · ${sc.graph.edges.length} liens · un point = un agent, une mission, une tâche, un outil ou un fichier · point orange = erreur · cliquer pour détailler</div></div>`
     : '<div class="empty">Rien à relier pour l\'instant : dès qu\'un agent appelle le serveur MCP, déclare une mission ou prend une tâche, il apparaît ici avec ses liens.</div>';
   return `<div class="iablock">${chips}${scene}${det}</div>`;
@@ -2763,10 +2769,10 @@ const ghFormHtml = (): string => `<form class="tform ghform" data-gh-form><input
 function envEmptyView(envId: string): string {
   const e = ENVS.find((x) => x.id === envId) ?? ENVS[0];
   const others = reals().filter((x) => x.reg && !inEnv(x, envId));
-  return `<div class="cmd"><div class="fhead"><div><div class="cap">${esc(e.label)}</div><div class="h1" style="font-size:34px">Aucun espace ici</div></div></div>
+  return `<div class="cmd"><div class="fhead"><div><div class="cap" translate="no">${esc(e.label)}</div><div class="h1" style="font-size:34px">Aucun espace ici</div></div></div>
     <div class="cap" style="text-transform:none;letter-spacing:.03em;max-width:70ch">Chaque environnement a ses propres espaces : un dossier local${envId === 'ide' ? ' ou un dépôt GitHub' : ''}. Ouvres-en un pour ${esc(e.label)}${others.length ? ', ou réutilise un espace déjà ouvert ailleurs' : ''}.</div>
     <div class="btns"><button class="btn fill" data-open-env="${envId}">Ouvrir un dossier…</button>${envId === 'ide' ? '<button class="btn" data-gh-toggle>Ajouter un dépôt GitHub</button>' : ''}</div>
-    ${others.length ? `<div class="cap">Espaces déjà ouverts</div>${others.map((x) => `<div class="row"><span>${esc(x.label)}</span><button class="btn" data-spenv="${esc(x.id)}|${envId}">Utiliser ici</button></div>`).join('')}` : ''}</div>`;
+    ${others.length ? `<div class="cap">Espaces déjà ouverts</div>${others.map((x) => `<div class="row"><span translate="no">${esc(x.label)}</span><button class="btn" data-spenv="${esc(x.id)}|${envId}">Utiliser ici</button></div>`).join('')}` : ''}</div>`;
 }
 
 
@@ -3073,6 +3079,7 @@ function render(): void {
 /* Glisser-déposer : toujours un double des boutons (clavier d'abord), jamais la seule voie. Types : task, keep, cut. */
 const dnd = { kind: '', val: '' };
 const dropOf = (ev: DragEvent): HTMLElement | null => { const t = (ev.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-drop]') ?? null; return t && t.dataset.drop?.split('|')[0] === dnd.kind ? t : null; };
+app.addEventListener('click', (ev) => { const l = (ev.target as HTMLElement).closest<HTMLElement>('[data-lang]')?.dataset.lang; if (isLang(l)) { saveLang(l); location.reload(); } });
 app.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('[data-update]')) void updates.install(); });
 app.addEventListener('click', (ev) => {
   const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-att],[data-att-pick]'); if (!t) return;
@@ -3295,7 +3302,7 @@ app.addEventListener('click', (ev) => {
   else if (d.act === 'cancelfix') { st.draft = null; render(); }
   else if (d.act === 'open') void openFolder();
   else if (d.act === 'last') void openPath(localStorage.getItem('vh-last') as string);
-  else if (d.act === 'demo') { load(demoVault(), 'Ferme des Alizés', 'démonstration'); render(); }
+  else if (d.act === 'demo') { loadExample(); render(); }
   else if (d.act === 'sim') { startSim(); }
     else if (d.pick) { st.look = parseLook(d.pick); localStorage.setItem('vh-look', st.look); render(); }
   else if (d.tab) { st.tab = d.tab as Tab; render(); }

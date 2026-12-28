@@ -16,7 +16,7 @@ export function createLoading(surface: Surface) {
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-export const loadingView = (s: Screen): string => `<img src="vaultimate.svg" alt=""><i class="spin"></i><span>${esc(s.title)}</span><small>${esc(s.detail)}</small>`;
+export const loadingView = (s: Screen): string => `<img src="vaultimate.svg" alt=""><i class="spin"></i><span translate="no">${esc(s.title)}</span><small>${esc(s.detail)}</small>`;
 
 /** Branchement dans la page (absent des tests). */
 export function domLoading(): ReturnType<typeof createLoading> {

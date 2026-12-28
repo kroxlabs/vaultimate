@@ -1,4 +1,5 @@
 /** La coque : trois lieux (Accueil, Mémoire, Outils), et des ateliers plein écran avec un bouton Retour. Pur. */
+import { currentLang, LANGS } from './i18n';
 import type { Job } from './jobs';
 import type { Env, EnvView, NavSpace, View } from './nav';
 import { icon } from './nav';
@@ -120,9 +121,12 @@ const REST: [string, [string, string, string][]][] = [
   ['Tes IA', [['connecteurs', 'Connexions', 'Relier Claude, Codex ou une autre IA'], ['travaux', 'Équipe', 'Les plans et les travaux en détail'], ['flux', 'Activité', 'Tout ce que font tes IA, en direct'], ['equipe', 'Mes IA', 'Qui fait quoi, et avec quelle limite'], ['vosoutils', 'Tes propres outils', 'Ajouter un script ou un serveur'], ['storeia', 'IA sur ce PC', 'Installer un modèle local']]],
   ['Réglages', [['espaces', 'Projets', 'Ouvrir ou fermer un dossier'], ['plugins', 'Modules', 'Ajouter ou retirer un atelier'], ['permissions', 'Autorisations', 'Ce que tes IA peuvent lire et changer'], ['guide', 'Aide', 'Comprendre et dépanner']]],
 ];
+/** Le choix de la langue, avec le nom de chaque langue dans cette langue. */
+export const langPick = (): string => `<div class="sh-look" role="radiogroup" aria-label="Langue">${LANGS.map(([v, l]) => `<button role="radio" aria-checked="${v === currentLang()}" data-lang="${v}" lang="${v}" translate="no">${l}</button>`).join('')}</div>`;
 export function toolsView(envs: Env[], look: Look, foot = ''): string {
   const shops = Object.entries(SHOPS).flatMap(([id, [label, about]]) => { const e = envs.find((x) => x.id === id && x.views.length); return e ? [{ attr: `data-env="${id}"`, icon: e.icon, label, about }] : []; });
   return `<div class="sh-page"><div class="sh-col"><h1>Outils</h1><section><ul class="sh-shops">${shops.map((t) => `<li><button ${t.attr}>${icon(t.icon)}<span><b>${t.label}</b><small>${t.about}</small></span>${icon('expand')}</button></li>`).join('')}</ul></section>
     ${REST.map(([title, rows]) => `<section><h2>${title}</h2><ul class="sh-links">${rows.map(([v, l, a]) => `<li><button data-tab="${v}"><b>${l}</b><small>${a}</small></button></li>`).join('')}</ul></section>`).join('')}
-    <section><h2>Apparence</h2><div class="sh-look" role="radiogroup" aria-label="Apparence">${LOOKS.map(([v, l]) => `<button role="radio" aria-checked="${v === look}" data-pick="${v}">${l}</button>`).join('')}</div></section>${foot}</div></div>`;
+    <section><h2>Apparence</h2><div class="sh-look" role="radiogroup" aria-label="Apparence">${LOOKS.map(([v, l]) => `<button role="radio" aria-checked="${v === look}" data-pick="${v}">${l}</button>`).join('')}</div></section>
+    <section><h2>Langue</h2>${langPick()}</section>${foot}</div></div>`;
 }

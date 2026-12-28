@@ -9,6 +9,7 @@
  * à l'autre se font dans les shaders, rien n'est alloué à chaque image, et les liens au-delà du budget sont coupés
  * en commençant par les moins importants.
  */
+import { locale } from './i18n';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -138,7 +139,7 @@ const PREFS_KEY = 'vh-3d';
 interface Prefs { mode: Mode3D; pulses: boolean; rotate: boolean; conflicts: boolean }
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 
 function glowTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -651,7 +652,7 @@ export class Vault3D {
 
   private renderFolders(): void {
     const F = this.graph.folders.length;
-    const rows = this.graph.folders.map((f, i) => `<div class="vb-frow${this.hidden[i] ? ' off' : ''}"><button type="button" class="vb-fname" data-vb-folder="${i}" aria-pressed="${!this.hidden[i]}" title="Afficher ou masquer ce dossier"><i style="background:${folderColor(i)}"></i><span>${esc(f.name)}</span><b>${fmt(f.count)}</b>${f.flagged ? `<em title="Notes en conflit"><u class="vb-adot"></u>${f.flagged}</em>` : ''}</button><button type="button" class="vb-solo" data-vb-solo="${i}" title="N'afficher que ce dossier" aria-label="N'afficher que ${esc(f.name)}">◎</button></div>`).join('');
+    const rows = this.graph.folders.map((f, i) => `<div class="vb-frow${this.hidden[i] ? ' off' : ''}"><button type="button" class="vb-fname" data-vb-folder="${i}" aria-pressed="${!this.hidden[i]}" title="Afficher ou masquer ce dossier"><i style="background:${folderColor(i)}"></i><span translate="no">${esc(f.name)}</span><b>${fmt(f.count)}</b>${f.flagged ? `<em title="Notes en conflit"><u class="vb-adot"></u>${f.flagged}</em>` : ''}</button><button type="button" class="vb-solo" data-vb-solo="${i}" title="N'afficher que ce dossier" aria-label="N'afficher que ${esc(f.name)}">◎</button></div>`).join('');
     this.ui.folders.innerHTML = F ? rows : '<div class="vb-empty">Aucun dossier</div>';
   }
 
@@ -671,10 +672,10 @@ export class Vault3D {
     const n = this.graph.nodes[i];
     const near = neighboursOf(this.adj, i, this.degree, 10);
     const more = this.degree[i] - near.length;
-    const date = n.mtime ? new Date(n.mtime).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+    const date = n.mtime ? new Date(n.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
     card.hidden = false;
     card.innerHTML = `<div class="vb-ch"><span class="vb-dot" style="background:${folderColor(this.folderOf[i])}"></span><span class="vb-cf">${esc(this.folderName(this.folderOf[i]))}</span><button type="button" class="vb-x" data-vb-close aria-label="Désélectionner">×</button></div>
-      <div class="vb-ct">${esc(n.name)}</div><div class="vb-cp">${esc(this.shortPath(i))}</div>
+      <div class="vb-ct" translate="no">${esc(n.name)}</div><div class="vb-cp">${esc(this.shortPath(i))}</div>
       <div class="vb-cm">${fmt(this.degree[i])} lien${this.degree[i] > 1 ? 's' : ''}${date ? ` · ${esc(date)}` : ''}${n.issues.length ? ' · <span class="vb-a"><u class="vb-adot"></u>conflit de faits</span>' : ''}</div>
       ${near.length ? `<div class="vb-cn">${near.map((j) => `<button type="button" data-vb-node="${j}"><i style="background:${this.graph.nodes[j].issues.length ? '#F5B14C' : folderColor(this.folderOf[j])}"></i>${esc(this.names[j])}</button>`).join('')}${more > 0 ? `<span>+ ${fmt(more)} autres</span>` : ''}</div>` : '<div class="vb-cm">Aucun lien : note isolée.</div>'}
       <div class="vb-cb"><button type="button" class="vb-btn vb-fill" data-vb-open>Ouvrir la note</button><button type="button" class="vb-btn" data-vb-center>Centrer</button></div>`;
@@ -776,7 +777,7 @@ export class Vault3D {
     if (i < 0) { tip.hidden = true; return; }
     const n = this.graph.nodes[i];
     tip.hidden = false;
-    tip.innerHTML = `<b>${esc(n.name)}</b><span><i style="background:${folderColor(this.folderOf[i])}"></i>${esc(this.folderName(this.folderOf[i]))} · ${fmt(this.degree[i])} lien${this.degree[i] > 1 ? 's' : ''}${n.issues.length ? ' · <em><u class="vb-adot"></u>conflit</em>' : ''}</span>`;
+    tip.innerHTML = `<b translate="no">${esc(n.name)}</b><span><i style="background:${folderColor(this.folderOf[i])}"></i>${esc(this.folderName(this.folderOf[i]))} · ${fmt(this.degree[i])} lien${this.degree[i] > 1 ? 's' : ''}${n.issues.length ? ' · <em><u class="vb-adot"></u>conflit</em>' : ''}</span>`;
   }
 
   /* ---------------- Boucle ---------------- */

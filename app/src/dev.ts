@@ -1,4 +1,5 @@
 /** Plugin Dev : arbre de fichiers, git, variables d'environnement. Rendu pur ; les données viennent des commandes Rust (lecture seule). */
+import { locale } from './i18n';
 export interface Entry { p: string; d: boolean; s: number }
 export interface TreeData { entries: Entry[]; truncated: boolean }
 export interface GitInfo { status: { branch: string; upstream: string; ahead: number; behind: number; changed: [string, string][] }; remote: string; commits: { h: string; a: string; w: string; s: string }[] }
@@ -12,7 +13,7 @@ export interface DevState {
 export const devBlank = (): DevState => ({ tree: null, open: new Set(), filter: '', preview: null, git: null, env: null, revealed: {}, loading: {}, error: {} });
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 export const size = (n: number): string => (n < 1024 ? `${n} o` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} Ko` : `${(n / 1048576).toFixed(1)} Mo`);
 const head = (cap: string, title: string, extra = ''): string => `<div class="fhead"><div><div class="cap">${cap}</div><div class="h1" style="font-size:34px">${title}</div></div>${extra}</div>`;
 const err = (t: string): string => `<div class="err"><i class="adot"></i>${esc(t)}</div>`;
@@ -45,13 +46,13 @@ export function filesView(root: string, d: DevState, canRead: boolean): string {
   const list = rows.map((r) => {
     const name = r.p.split('/').pop() ?? r.p;
     const pad = `style="padding-left:${12 + r.depth * 16}px"`;
-    if (r.d) return `<button class="tr dir" ${pad} data-dev-dir="${esc(r.p)}"><span class="ar">${d.open.has(r.p) ? '▾' : '▸'}</span><span>${esc(name)}</span></button>`;
+    if (r.d) return `<button class="tr dir" ${pad} data-dev-dir="${esc(r.p)}"><span class="ar">${d.open.has(r.p) ? '▾' : '▸'}</span><span translate="no">${esc(name)}</span></button>`;
     return `<button class="tr" ${pad} data-dev-file="${esc(r.p)}" aria-current="${d.preview?.path === r.p}"><span class="ar"></span><span>${esc(d.filter.trim() ? r.p : name)}</span><span class="cap tsz">${size(r.s)}</span></button>`;
   }).join('');
   const pv = d.preview;
   const lines = pv?.text ? pv.text.split('\n') : [];
   const preview = !pv ? nothing('Choisis un fichier : aperçu texte en lecture seule (jamais un secret, jamais du binaire).')
-    : `<div class="cap" style="display:flex;justify-content:space-between;gap:12px"><span class="mono">${esc(pv.path)}</span>${/\.md$/i.test(pv.path) ? `<button class="proof" data-note="${esc(pv.path)}" data-line="0">Ouvrir comme note</button>` : ''}</div>${pv.error ? err(pv.error) : `<div class="note" style="padding:0">${lines.slice(0, 400).map((l, i) => `<div class="ln"><i>${i + 1}</i><span>${esc(l) || ' '}</span></div>`).join('')}${lines.length > 400 ? `<div class="cap" style="padding:8px 0">… ${fmt(lines.length - 400)} lignes de plus</div>` : ''}</div>`}`;
+    : `<div class="cap" style="display:flex;justify-content:space-between;gap:12px"><span class="mono" translate="no">${esc(pv.path)}</span>${/\.md$/i.test(pv.path) ? `<button class="proof" data-note="${esc(pv.path)}" data-line="0">Ouvrir comme note</button>` : ''}</div>${pv.error ? err(pv.error) : `<div class="note" style="padding:0">${lines.slice(0, 400).map((l, i) => `<div class="ln"><i>${i + 1}</i><span>${esc(l) || ' '}</span></div>`).join('')}${lines.length > 400 ? `<div class="cap" style="padding:8px 0">… ${fmt(lines.length - 400)} lignes de plus</div>` : ''}</div>`}`;
   return `<div class="cmd" style="padding-bottom:20px">${head(`Dev · ${esc(root)}`, 'Structure de fichiers', `<button class="btn" data-dev-refresh="tree">Actualiser</button>`)}
     <div class="kpis">${`<div class="kpi"><div class="cap">Fichiers</div><div class="kn mono">${fmt(files.length)}</div><div class="cap ks">${d.tree.truncated ? 'liste tronquée à 8 000' : 'dossiers lourds exclus'}</div></div><div class="kpi"><div class="cap">Dossiers</div><div class="kn mono">${fmt(d.tree.entries.length - files.length)}</div><div class="cap ks">.git, node_modules, target exclus</div></div><div class="kpi" style="flex:2"><div class="cap">Types</div><div class="cap" style="font-size:13px;text-transform:none;letter-spacing:.03em;color:var(--ink)">${top || '—'}</div></div>`}</div>
     <div class="devsplit"><div class="panel" style="padding:0"><input class="search" data-dev-filter placeholder="Filtrer les fichiers…" value="${esc(d.filter)}" aria-label="Filtrer les fichiers"><div class="trees">${list || nothing('Aucun fichier.')}${total > rows.length ? `<div class="cap" style="padding:10px 12px">+ ${fmt(total - rows.length)} autres : affine le filtre</div>` : ''}</div></div><div class="panel">${preview}</div></div></div>`;

@@ -1,6 +1,7 @@
 /** Le travail d'équipe : une IA (le chef) propose un plan, l'utilisateur l'approuve une fois, puis chaque étape est confiée à la bonne IA,
  *  relue par une autre si le plan le dit, et le chef rend un seul bilan. S'appuie sur la file de travaux (jobs.ts) et les réveils (agentHub.ts).
  *  Une IA ne peut ni approuver un plan, ni en dépasser la limite. Pur : sans DOM. */
+import { locale } from './i18n';
 import { capOf, type Run } from './agentHub';
 import { addJob, type Job } from './jobs';
 
@@ -217,7 +218,7 @@ export function teamView(l: Plan[], jobs: Job[], runs: Run[], w: Who, now: numbe
       return `<li class="team-s ${s.state}"><b>${i + 1}. ${esc(s.title)}</b><span class="job-st">${STEP_LABEL[s.state]}</span><div class="cap">${esc(s.to)}${s.reviewer ? ` · relu par ${esc(s.reviewer)}` : ''}${s.after.length ? ` · après ${s.after.map((x) => p.steps.findIndex((y) => y.id === x) + 1).join(', ')}` : ''}${[s.to, s.reviewer].filter((n) => n && !same(n, p.by) && !can(n)).map((n) => ` · ${esc(n)} : à ouvrir toi-même`).join('')}</div>${wait ? `<div class="cap">${j?.status === 'waiting' ? '▲ ' : ''}${esc(wait)}</div>` : ''}${p.status === 'proposed' && s.details ? `<details><summary>La consigne</summary><p>${esc(s.details)}</p></details>` : ''}${s.note && s.state !== 'done' ? `<p class="job-note">${esc(s.note)}</p>` : ''}</li>`;
     }).join('');
     const names = [...new Set(p.steps.flatMap((s) => [s.to, s.reviewer]).filter(Boolean))].filter((n) => can(n) && !same(n, p.by));
-    return `<article class="panel team team-${p.status}"><div class="job-head"><b>${esc(p.goal)}</b><span class="job-st">${PLAN_LABEL[p.status]}</span></div><div class="cap">Chef : ${esc(p.by)} · ${esc(ago(p.updated, now))} · ${used.length} lancement(s) sur ${p.max}${tokens ? ` · ${tokens.toLocaleString('fr-FR')} jetons` : ''}${p.said ? ` · ton accord : « ${esc(p.said)} »` : ''}</div>
+    return `<article class="panel team team-${p.status}"><div class="job-head"><b translate="no">${esc(p.goal)}</b><span class="job-st">${PLAN_LABEL[p.status]}</span></div><div class="cap">Chef : ${esc(p.by)} · ${esc(ago(p.updated, now))} · ${used.length} lancement(s) sur ${p.max}${tokens ? ` · ${tokens.toLocaleString(locale())} jetons` : ''}${p.said ? ` · ton accord : « ${esc(p.said)} »` : ''}</div>
       <ol class="team-l">${steps}</ol>${p.summary ? `<p class="job-res">${esc(p.summary)}</p>` : ''}
       ${p.status === 'proposed' ? `<div class="cap" style="text-transform:none">${names.length ? `En approuvant, Vaultimate pourra lancer ${esc(names.join(', '))} pour ces étapes, ${p.max} fois au plus, avec ton abonnement ou ta clé. ` : ''}Rien n’est fusionné ni publié sans toi.</div>` : ''}
       ${p.status === 'done' ? `<div class="btns">${[...new Set(p.steps.filter((s) => s.cap === 'coder' && s.state === 'done').map((s) => s.to))].map((n) => `<button class="btn fill" data-team-review="${esc(n)}">Relire le code de ${esc(n)}</button>`).join('')}</div>` : ''}

@@ -74,7 +74,7 @@ export function ganttHtml(ps: ProjectState, now: number, notice = ''): string {
     const left = Math.max(0, gap(from, s.from)) * DAY_W, width = (gap(s.from < from ? from : s.from, s.to) + 1) * DAY_W - 4;
     const cls = t.status === 'done' ? ' done' : t.due && t.due < today ? ' late' : t.status === 'blocked' ? ' blocked' : '';
     const after = `<select class="gafter" data-after="${esc(t.id)}" aria-label="Commence après" title="Commence après"><option value="">après : rien</option>${ps.tasks.filter((o) => o.id !== t.id).map((o) => `<option value="${esc(o.id)}"${o.id === t.after ? ' selected' : ''}>après : ${esc(o.title.slice(0, 40))}</option>`).join('')}</select>`;
-    return `<div class="grow"><div class="gname"><b>${esc(t.title)}</b><span class="cap">${t.owner === HUMAN ? '' : '◆ '}${esc(t.owner)}${clash.has(t.id) ? ' · <span class="flag">commence trop tôt</span>' : ''}</span>${after}</div>
+    return `<div class="grow"><div class="gname"><b translate="no">${esc(t.title)}</b><span class="cap">${t.owner === HUMAN ? '' : '◆ '}${esc(t.owner)}${clash.has(t.id) ? ' · <span class="flag">commence trop tôt</span>' : ''}</span>${after}</div>
       <div class="gline" style="width:${days * DAY_W}px"><div class="gbar${cls}" data-bar="${esc(t.id)}" style="left:${left + 2}px;width:${Math.max(width, 22)}px" title="${fr(s.from)} → ${fr(s.to)}"><span class="gend" data-bar-end="${esc(t.id)}"></span></div></div></div>`;
   }).join('');
   return `<div class="cmd"><div class="fhead"><div><div class="h1" style="font-size:34px">Frise</div></div></div>${notice ? `<div class="err"><i class="adot"></i>${esc(notice)}</div>` : ''}

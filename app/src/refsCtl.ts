@@ -31,7 +31,7 @@ export function refsHtml(s: RefsState): string {
     const m = i.path ? s.sheets.find((x) => x.path === i.path) : undefined;
     return `<div class="panel rf-card">
       ${i.path ? `<img class="rf-thumb" data-rf-thumb="${esc(i.path)}" alt="Aperçu de ${esc(i.title)}">` : `<div class="rf-thumb rf-link mono">${esc(i.url)}</div>`}
-      <div class="row"><b>${esc(i.title)}</b><span class="cap">${KIND[i.kind]}</span></div>
+      <div class="row"><b translate="no">${esc(i.title)}</b><span class="cap">${KIND[i.kind]}</span></div>
       ${m ? `<div class="cap" style="text-transform:none">${esc(measuresFr(m))}</div>` : ''}
       ${i.path && i.url ? `<div class="cap mono rf-url">${esc(i.url)}</div>` : ''}
       <textarea data-rf-note="${esc(i.id)}" rows="2" aria-label="Ce que tu en retiens" placeholder="Ce que tu en retiens">${esc(i.note)}</textarea>
@@ -40,7 +40,7 @@ export function refsHtml(s: RefsState): string {
       <button class="btn" data-rf="remove" data-arg="${esc(i.id)}">${s.confirm === i.id ? 'Confirmer le retrait' : 'Retirer'}</button></div></div>`;
   };
   const style = (x: RefStyle): string => `<div class="panel">
-    <div class="row"><span class="big">${esc(x.name)}</span><span class="cap">${x.refs.length} référence(s)</span></div>
+    <div class="row"><span class="big" translate="no">${esc(x.name)}</span><span class="cap">${x.refs.length} référence(s)</span></div>
     <div class="cap" style="text-transform:none">${esc(statsFr(styleStats(s.lib, x, s.sheets)))}</div>
     <textarea data-rf-recipe="${esc(x.name)}" rows="6" aria-label="Recette du style" placeholder="La recette du style : structure, rythme, transitions, typographie, couleurs, son. Demande à une IA de l’écrire.">${esc(x.recipe)}</textarea>
     <div class="btns"><button class="btn" data-rf="ask" data-arg="${esc(x.name)}">Copier la demande pour l’IA</button></div></div>`;

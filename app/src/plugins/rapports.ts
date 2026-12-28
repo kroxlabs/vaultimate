@@ -391,7 +391,7 @@ function listHtml(s: RState, now: number, compact = false): string {
   const rows = newest(s);
   if (!rows.length) return '';
   return `<div class="pk-rapports-list">${rows.map((r) => `<button class="pk-rapports-li${r.id === s.open ? ' on' : ''}" ${pk(P, 'open', r.id)}>
-    <span class="pk-rapports-lt">${esc(r.title)}</span>
+    <span class="pk-rapports-lt" translate="no">${esc(r.title)}</span>
     <span class="cap" style="text-transform:none;letter-spacing:.04em">${esc(r.by)} · ${esc(ago(r.created, now))}</span>
     ${compact ? '' : `<span class="pk-rapports-bs">${badges(r).map((b) => `<span class="pk-rapports-b${b.hot ? ' hot' : ''}">${esc(b.text)}</span>`).join('')}</span>`}</button>`).join('')}</div>`;
 }
@@ -456,7 +456,7 @@ export function view2d(s: RState, ctx: PlugCtx): string {
   const others = s.reports.filter((x) => x.id !== r.id && (!x.seen || pendingDecisions(x))).length;
   return `<div class="pk-rapports-main pk-rapports-one">
     <div class="pk-rapports-back"><button class="pk-rapports-lnk" ${pk(P, 'close', '')}>← Tous les rapports · ${s.reports.length}</button>${others ? `<span class="pk-rapports-b hot">${others} autre${others > 1 ? 's' : ''} à voir</span>` : ''}</div>
-    <div class="pk-rapports-title"><div><div style="font-size:26px;font-weight:600;line-height:1.2">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))}${r.source ? ` · source : <span class="mono">${esc(r.source)}</span>` : ''}</div></div>
+    <div class="pk-rapports-title"><div><div style="font-size:26px;font-weight:600;line-height:1.2" translate="no">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))}${r.source ? ` · source : <span class="mono">${esc(r.source)}</span>` : ''}</div></div>
       <div class="btns"><button class="pk-rapports-lnk bad" ${pk(P, 'remove', r.id)}>${s.ui.confirm === r.id ? 'confirmer la suppression ?' : 'supprimer'}</button></div></div>
     ${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
     <div class="pk-rapports-sum">${esc(r.summary)}</div>
@@ -473,7 +473,7 @@ export function view3d(s: RState, ctx: PlugCtx): string {
     <div class="panel" style="padding:0;min-width:0"><div id="pk3d" class="pk3d" style="position:relative;height:min(70vh,660px);background:#000"></div>
       <div class="cap" style="padding:8px 12px;text-transform:none">Glisser = tourner · molette = zoom · clic sur une étape = zoom + détail · double-clic = tout voir. <span style="color:#ff8a1f"><i class="sdot"></i></span> commentée · <span style="color:#ff3b30"><i class="sdot"></i></span> risque · gros point blanc = choix</div></div>
     <div class="pk-rapports-side">${s.open ? '' : '<div class="cap">Dernier rapport (ouvres-en un autre ci-dessous)</div>'}
-      <div style="font-size:20px;font-weight:600;line-height:1.2">${esc(r.title)}</div><div class="cap" style="text-transform:none">par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))}</div>
+      <div style="font-size:20px;font-weight:600;line-height:1.2" translate="no">${esc(r.title)}</div><div class="cap" style="text-transform:none">par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))}</div>
       ${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
       ${p ? `<div class="pk-rapports-hot">${p} décision${p > 1 ? 's' : ''} en attente · à prendre en vue 2D</div>` : ''}
       ${s.open ? nodeEditor(r, s.ui.sel) : ''}${changesHtml(r)}

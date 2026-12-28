@@ -40,7 +40,7 @@ function mini(nodes: { id: string; kind: Kind; label: string }[], edges: { from:
 }
 export function homeHtml(s: MState): string {
   const sorted = [...s.reports].sort((a, b) => Number(a.kept) - Number(b.kept) || b.updated - a.updated);
-  const cards = sorted.map((m) => { const run = openRun(m); return `<button class="mh-card${m.kept ? '' : ' hot'}" ${pk(P, 'open', m.id)}>${mini(m.nodes, m.edges)}<b>${esc(m.title)}</b><span>${esc(m.summary || `${m.nodes.length} étapes`)}</span>${run ? `<i>En cours : ${esc(run.job)}</i>` : m.kept ? '' : `<i>Proposée par ${esc(m.by)}, à approuver</i>`}</button>`; }).join('');
+  const cards = sorted.map((m) => { const run = openRun(m); return `<button class="mh-card${m.kept ? '' : ' hot'}" ${pk(P, 'open', m.id)}>${mini(m.nodes, m.edges)}<b translate="no">${esc(m.title)}</b><span>${esc(m.summary || `${m.nodes.length} étapes`)}</span>${run ? `<i>En cours : ${esc(run.job)}</i>` : m.kept ? '' : `<i>Proposée par ${esc(m.by)}, à approuver</i>`}</button>`; }).join('');
   return `<div class="mh">${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
     ${s.reports.length ? `<section><h2>Tes méthodes</h2><div class="mh-grid">${cards}</div></section>` : ''}
     <section><h2>${s.reports.length ? 'Partir d’un modèle' : 'Choisis un modèle pour commencer'}</h2><p>Une méthode dit à tes IA comment travailler, étape par étape, et où s’arrêter pour te demander ton accord. Ton IA peut aussi en dessiner une : « propose-moi ta méthode pour ce travail ».</p>
@@ -108,7 +108,7 @@ function methodPanel(s: MState, m: Method, run: Run | undefined): string {
 export const boardUi = { edge: '' };
 export function boardHtml(s: MState, m: Method, _now: number): string {
   const run = openRun(m), n = m.nodes.find((x) => x.id === s.ui.sel), e = n ? undefined : m.edges.find((x) => `${x.from}~${x.to}` === boardUi.edge), u = canUndo(s);
-  return `<div class="mb"><header><button class="btn" ${pk(P, 'close', '')} aria-label="Toutes les méthodes">‹</button><div class="mb-title"><b>${esc(m.title)}</b><span>${m.kept ? (run ? `En cours : ${esc(run.job)}` : m.by === HUMAN ? 'Ta méthode' : 'Approuvée') : 'À approuver'}</span></div>
+  return `<div class="mb"><header><button class="btn" ${pk(P, 'close', '')} aria-label="Toutes les méthodes">‹</button><div class="mb-title"><b translate="no">${esc(m.title)}</b><span>${m.kept ? (run ? `En cours : ${esc(run.job)}` : m.by === HUMAN ? 'Ta méthode' : 'Approuvée') : 'À approuver'}</span></div>
       <div class="btns"><button class="btn" ${pk(P, 'undo', '')}${u.undo ? '' : ' disabled'} title="Ctrl+Z">Annuler</button><button class="btn" ${pk(P, 'redo', '')}${u.redo ? '' : ' disabled'} title="Ctrl+Y">Rétablir</button><button class="btn" ${pk(P, 'tidy', '')}>Ranger</button>${m.kept ? '' : `<button class="btn ask" ${pk(P, 'keep', m.id)}>Approuver</button>`}</div></header>
     ${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
     <div class="mb-body"><aside class="mb-lib"><b>Blocs</b><p>Glisse, ou clique pour ajouter à la suite.</p>${BLOCKS.map((b) => `<button data-mb-block="${b.id}" title="${esc(b.about)}"><span class="mb-ic k-${b.kind}">${blockIcon(b.icon)}</span><span>${esc(b.label)}</span></button>`).join('')}</aside>

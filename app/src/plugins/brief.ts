@@ -296,7 +296,7 @@ const ago = (t: number, now: number): string => { if (!t) return ''; const m = M
 const COV_TXT: Record<Cov, string> = { repris: 'repris', partiel: 'en partie', absent: 'pas repris' };
 const CMARK: Record<CStatus, string> = { todo: '○', doing: '◐', done: '●', blocked: '▲' };
 function chips(s: BriefState, cur: Brief | undefined): string {
-  const c = s.briefs.map((b) => `<button class="pk-brief-chip${cur === b ? ' on' : ''}" ${pk(P, 'sel', b.id)}><span>${esc(clipLabel(b.title, 34))}</span><i class="pk-brief-st st-${b.status}">${BLABEL[b.status]}</i>${openQuestions(b).length ? '<b class="pk-brief-dot" title="Question en attente"></b>' : ''}</button>`).join('');
+  const c = s.briefs.map((b) => `<button class="pk-brief-chip${cur === b ? ' on' : ''}" ${pk(P, 'sel', b.id)}><span translate="no">${esc(clipLabel(b.title, 34))}</span><i class="pk-brief-st st-${b.status}">${BLABEL[b.status]}</i>${openQuestions(b).length ? '<b class="pk-brief-dot" title="Question en attente"></b>' : ''}</button>`).join('');
   return `<div class="pk-brief-chips">${c}<span data-pk-form class="pk-brief-newf"><input class="inp" name="title" maxlength="200" placeholder="Nouveau brief : titre"><button class="btn" ${pk(P, 'new')}>+ Créer</button></span></div>`;
 }
 function steps(b: Brief): string {

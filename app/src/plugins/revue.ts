@@ -206,7 +206,7 @@ function detail(r: Review, i: RItem): string {
     <div class="pk-revue-row"><input class="inp" name="comment" value="${esc(i.comment)}" placeholder="${i.verdict === 'refused' ? 'Pourquoi ? Que faut-il faire à la place ?' : 'Un commentaire pour l\'agent…'}" maxlength="1000"><button class="btn${i.verdict === 'refused' ? ' fill' : ''}" ${pk(P, 'comment', i.id)}>Enregistrer</button></div></div>`;
 }
 function listHtml(s: VState, now: number): string {
-  return `<div class="pk-revue-list">${newest(s).map((r) => { const st = status(r); return `<button class="pk-revue-li${r.id === s.open ? ' on' : ''}" ${pk(P, 'open', r.id)}><span class="pk-revue-lt">${esc(r.title)}</span><span class="cap" style="text-transform:none;letter-spacing:.04em">${esc(r.by)} · ${esc(ago(r.created, now))}</span><span class="pk-revue-st t-${st.tone}">${esc(st.text)}</span></button>`; }).join('')}</div>`;
+  return `<div class="pk-revue-list">${newest(s).map((r) => { const st = status(r); return `<button class="pk-revue-li${r.id === s.open ? ' on' : ''}" ${pk(P, 'open', r.id)}><span class="pk-revue-lt" translate="no">${esc(r.title)}</span><span class="cap" style="text-transform:none;letter-spacing:.04em">${esc(r.by)} · ${esc(ago(r.created, now))}</span><span class="pk-revue-st t-${st.tone}">${esc(st.text)}</span></button>`; }).join('')}</div>`;
 }
 const EMPTY = `<div class="pk-revue-empty"><div style="font-size:20px;font-weight:600">Aucune revue pour l'instant.</div>
   <div>L’agent déclare ce qu’il a changé. Ce qui n’est <b style="color:#ff8a1f">pas vérifié</b> ressort : accepte ✓ ou refuse ✗.</div>
@@ -224,7 +224,7 @@ export function view2d(s: VState, ctx: PlugCtx): string {
   const others = s.reviews.filter((x) => x.id !== r.id && (!x.seen || tally(x).pending)).length;
   return `<div class="pk-revue-main pk-revue-page">
     <div class="pk-revue-back"><button class="pk-revue-lnk" ${pk(P, 'close', '')}>← Toutes les revues · ${s.reviews.length}</button>${others ? `<span class="pk-revue-st t-warn">${others} autre${others > 1 ? 's' : ''} à voir</span>` : ''}</div>
-    <div class="pk-revue-title"><div><div style="font-size:26px;font-weight:600;line-height:1.2">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">déclaré par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))} · <span class="pk-revue-st t-${st.tone}">${esc(st.text)}</span></div></div>
+    <div class="pk-revue-title"><div><div style="font-size:26px;font-weight:600;line-height:1.2" translate="no">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">déclaré par ${esc(r.by)} · ${esc(ago(r.created, ctx.now))} · <span class="pk-revue-st t-${st.tone}">${esc(st.text)}</span></div></div>
       <div class="btns"><button class="pk-revue-lnk bad" ${pk(P, 'remove', r.id)}>${s.ui.confirm === r.id ? 'confirmer la suppression ?' : 'supprimer'}</button></div></div>
     ${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
     <div class="kpis pk-revue-kpis">${kpi(c.files, 'fichiers modifiés')}${kpi(`${c.passed}/${c.tests}`, 'tests réussis', c.passed < c.tests ? 'bad' : '')}${kpi(c.unverified, 'non vérifiés', c.unverified ? 'warn' : '')}${kpi(c.refused, 'refusés', c.refused ? 'bad' : '')}${kpi(c.pending, 'à trancher')}</div>
@@ -249,7 +249,7 @@ export function view3d(s: VState, ctx: PlugCtx): string {
   return `<div class="pk-revue-g3">
     <div class="panel" style="padding:0;min-width:0"><div id="pk3d" class="pk3d" style="position:relative;height:min(70vh,660px);background:#000"></div>
       <div class="cap pk-revue-leg">${leg('#f2f2f2', 'accepté')}${leg('#ff3b30', 'refusé')}${leg('#ff8a1f', 'non vérifié')}${leg('#6f6f6f', 'à trancher')}<span>· point sombre = dossier · glisser = tourner · clic = détail</span></div></div>
-    <div class="pk-revue-side"><div style="font-size:20px;font-weight:600;line-height:1.2">${esc(r.title)}</div>
+    <div class="pk-revue-side"><div style="font-size:20px;font-weight:600;line-height:1.2" translate="no">${esc(r.title)}</div>
       <div class="cap" style="text-transform:none">${esc(r.by)} · ${esc(ago(r.created, ctx.now))} · ${c.files} fichiers · ${c.unverified} non vérifiés · ${c.refused} refusés</div>
       ${s.ui.err ? `<div class="err"><i class="adot"></i>${esc(s.ui.err)}</div>` : ''}
       ${i ? card(r, i) : '<div class="cap" style="text-transform:none">Clique un point : le fichier s\'affiche ici, avec ✓ / ✗ et un commentaire.</div>'}

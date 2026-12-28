@@ -1,4 +1,5 @@
 /** Dessin d'une scène 3D (three), chargé à la demande : le Studio ne lit three que si un film contient un modèle. */
+import { locale } from './i18n';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -65,8 +66,8 @@ export async function showModel(ext: string, buf: ArrayBuffer, host: HTMLElement
   };
   raf = requestAnimationFrame(loop);
   let tris = 0; obj.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) tris += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3; });
-  const dims = [size.x, size.y, size.z].map((v) => (Math.round(v * 100) / 100).toLocaleString('fr-FR')).join(' × ');
-  const info = `${dims} (unités du modèle) · ${Math.round(tris).toLocaleString('fr-FR')} triangles${clips.length ? ` · animation « ${clips[0]!.name || 'sans nom'} »` : ''}`;
+  const dims = [size.x, size.y, size.z].map((v) => (Math.round(v * 100) / 100).toLocaleString(locale())).join(' × ');
+  const info = `${dims} (unités du modèle) · ${Math.round(tris).toLocaleString(locale())} triangles${clips.length ? ` · animation « ${clips[0]!.name || 'sans nom'} »` : ''}`;
   return { info, close: () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.remove(); obj.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); }); renderer.dispose(); } };
 }
 

@@ -124,7 +124,7 @@ export function jobsView(l: Job[], agents: string[], now: number, ago: (t: numbe
   const card = (j: Job): string => {
     const names = [...new Set([...agents, j.to].filter((n) => n && n !== HUMAN))];
     const assign = j.status === 'done' || j.status === 'cancelled' ? '' : `<label class="cap job-to">Pour <select data-job-to="${esc(j.id)}"><option value="">n’importe quelle IA</option>${names.map((n) => `<option value="${esc(n)}"${same(n, j.to) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
-    return `<article class="panel job job-${j.status}"><div class="job-head"><b>${esc(j.title)}</b><span class="job-st">${JOB_LABEL[j.status]}</span></div>
+    return `<article class="panel job job-${j.status}"><div class="job-head"><b translate="no">${esc(j.title)}</b><span class="job-st">${JOB_LABEL[j.status]}</span></div>
       <div class="cap">Demandé par ${esc(j.by)}${j.taker ? ` · fait par ${esc(j.taker)}` : ''} · ${esc(ago(j.updated, now))}</div>
       ${j.status === 'running' ? `<div class="job-bar" role="progressbar" aria-valuenow="${j.progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${j.progress}%"></i></div>` : ''}
       ${j.details ? `<details><summary>La demande</summary><p>${esc(j.details)}</p></details>` : ''}

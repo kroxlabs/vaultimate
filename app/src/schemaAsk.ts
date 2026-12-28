@@ -23,7 +23,7 @@ export function schemaScreen(a: Asked, sel: string, error: string, waiting = fal
   const [from, to] = edge.split('~'), name = (id: string): string => r.nodes.find((n) => n.id === id)?.label ?? '';
   const link = !node && r.edges.some((e) => e.from === from && e.to === to);
   return `<div class="askover" role="dialog" aria-modal="true" aria-label="${esc(r.title)}">
-    <header><div><div style="font-size:24px;font-weight:600;line-height:1.2">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">${esc(a.spaceLabel)} · proposé par ${esc(r.by)} · ${waiting ? 'ton IA attend ta réponse' : 'ta réponse sera lue dès que l’IA reprend'}</div></div>
+    <header><div><div style="font-size:24px;font-weight:600;line-height:1.2" translate="no">${esc(r.title)}</div><div class="cap" style="text-transform:none;letter-spacing:.04em">${esc(a.spaceLabel)} · proposé par ${esc(r.by)} · ${waiting ? 'ton IA attend ta réponse' : 'ta réponse sera lue dès que l’IA reprend'}</div></div>
       <div class="btns"><button class="btn" data-ask-add>+ Bloc</button>${validated ? '<span class="cap">✓ Validé</span>' : `<button class="btn fill" ${pk(a.plugin, 'validate', r.id)}>${method ? 'Valider et garder cette méthode' : 'Valider ce schéma'}</button>`}<button class="btn" data-ask-close>Fermer</button></div></header>
     ${error ? `<div class="err"><i class="adot"></i>${esc(error)}</div>` : ''}
     <div class="askbody"><div class="askmap">${flowSvg(r, sel, a.plugin, {}, true)}</div>

@@ -1,5 +1,6 @@
 /** Contrôle d'un modèle 3D avant de le poser dans un film : taille, triangles, textures, matériaux, échelle, et surtout ce que la scène 3D ne sait PAS lire.
  *  Pur : il lit les octets du fichier (glb, gltf, obj, stl, fbx) et rend un rapport ; ni écran ni disque. */
+import { locale } from './i18n';
 export interface ModelReport {
   format: string; bytes: number;
   triangles?: number; vertices?: number; materials?: number; animations?: number;
@@ -128,15 +129,15 @@ export function inspectModel(ext: string, buf: ArrayBuffer): ModelReport {
   } catch (x) { r = empty(e, b.length); r.errors.push(`fichier illisible : ${x instanceof Error ? x.message : String(x)}`); }
   if (r.triangles === 0 && !r.errors.length && e !== 'fbx') r.errors.push('aucun triangle : le modèle est vide.');
   const t = r.triangles ?? 0;
-  if (t > 2_000_000) r.warnings.push(`${t.toLocaleString('fr-FR')} triangles : trop lourd, l'export image par image sera très lent. Vise moins de 500 000.`);
-  else if (t > 500_000) r.warnings.push(`${t.toLocaleString('fr-FR')} triangles : lourd, l'export sera lent. Vise moins de 500 000.`);
+  if (t > 2_000_000) r.warnings.push(`${t.toLocaleString(locale())} triangles : trop lourd, l'export image par image sera très lent. Vise moins de 500 000.`);
+  else if (t > 500_000) r.warnings.push(`${t.toLocaleString(locale())} triangles : lourd, l'export sera lent. Vise moins de 500 000.`);
   if (r.textures.maxSide > 4096) r.warnings.push(`texture de ${r.textures.maxSide} px : au-delà de 4096 px, la mémoire graphique peut manquer. Réduis-la.`);
   if (r.textures.bytes > 40 * MB) r.warnings.push(`textures de ${fmtBytes(r.textures.bytes)} en tout : très lourd.`);
   if (r.size) { const m = Math.max(...r.size); if (m > 0 && (m < 1e-3 || m > 1e5)) r.warnings.push(`échelle inhabituelle (${m.toPrecision(3)} unités de large) : le cadrage s'adapte tout seul, mais vérifie l'unité à l'export.`); if (m === 0) r.errors.push('le modèle n\'a aucune étendue (tous les points au même endroit).'); }
   return r;
 }
 
-const n = (x: number): string => Math.round(x).toLocaleString('fr-FR');
+const n = (x: number): string => Math.round(x).toLocaleString(locale());
 /** Le rapport en quelques lignes pour l'IA et pour la visionneuse. */
 export function modelReportText(path: string, r: ModelReport): string {
   const L = [`MODÈLE ${path} (${r.format}, ${fmtBytes(r.bytes)})`];

@@ -1,5 +1,10 @@
 # Journal des versions
 
+## À venir
+
+- L'interface en anglais, espagnol, allemand et portugais, en plus du français. Au premier lancement, elle suit la langue de Windows ; ensuite, Outils › Langue.
+- L'exemple de démarrage existe aussi en anglais.
+
 ## 0.1.0
 
 Première version au code ouvert, sous licence AGPL-3.0.

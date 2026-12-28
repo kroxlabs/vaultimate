@@ -1,10 +1,11 @@
 /** Vues du Studio : structure du projet, montage, scènes (motion design), templates et bibliothèque d'animations. Pures : du HTML. */
+import { locale } from './i18n';
 import { duration, timecode, total, type Cut } from './montage';
 import type { SubTrack } from './subs';
 import { ANIMS, EXPORTS, FONTS, IMAGE_EXT, SCENE_TEMPLATES, STRUCTS, animLabel, effDuration, mediaKind, planStats, type Layer, type Probe, type Scene, type StudioPlan } from './studio';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 const mmss = (v: number): string => { const m = Math.floor(v / 60), r = Math.round(v - m * 60); return `${m}:${String(r).padStart(2, '0')}`; };
 const head = (cap: string, title: string, right = ''): string => `<div class="fhead"><div><div class="cap">${cap}</div><div class="h1" style="font-size:34px">${title}</div></div>${right}</div>`;
 const sizeLabel = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} Go` : `${Math.max(1, Math.round(n / 1e6))} Mo`);
@@ -29,7 +30,7 @@ export function structureView(i: StructureIn): string {
       <div class="panel"><div class="cap">Scripts et notes liés (notes et Studio)</div>${i.notes.length ? i.notes.slice(0, 30).map((n) => `<button class="item" data-sbnote="${esc(n.space)}|${esc(n.path)}"><b><span>${esc(n.path.split('/').pop() ?? n.path)}</span></b><span class="cap">${esc(n.spaceLabel)} · ${esc(n.path)}</span></button>`).join('') : '<div class="cap">Aucune note dont le nom ou le dossier évoque script, montage, vidéo ou studio.</div>'}</div>
       <div class="panel"><div class="cap">Rushes détectés</div>${[...groups].slice(0, 12).map(([d, ms]) => `<div class="cap" style="margin-top:6px">${esc(d)} · ${ms.length}</div>${ms.slice(0, 12).map((m) => `<div class="row"><span>${mediaKind(m.path) === 'image' ? '▣' : mediaKind(m.path) === 'audio' ? '♪' : '▶'} ${esc(m.path.split('/').pop() ?? m.path)}</span><span class="mono cap" style="text-transform:none">${probeLabel(m)}</span></div>`).join('')}`).join('') || '<div class="cap">Aucun fichier vidéo, image ou audio dans ce dossier.</div>'}</div>
       <div class="panel"><div class="cap">Scènes</div>${i.scenes.map((s) => `<div class="row"><span>${esc(s.name)}${s.status === 'proposé' ? ' <span class="tag w">à valider</span>' : ''}</span><span class="mono cap" style="text-transform:none">${s.layers.length} calque${s.layers.length > 1 ? 's' : ''} · ${mmss(s.dur)}</span></div>`).join('') || '<div class="cap">Aucune scène : crées-en dans Scènes.</div>'}</div>
-      <div class="panel"><div class="cap">Rendus</div>${i.renders.map((r) => `<div class="row"><span>${esc(r.path)}</span><span class="mono cap" style="text-transform:none">${sizeLabel(r.size)}</span></div>`).join('') || '<div class="cap">Aucun rendu pour l\'instant.</div>'}</div>
+      <div class="panel"><div class="cap">Rendus</div>${i.renders.map((r) => `<div class="row"><span translate="no">${esc(r.path)}</span><span class="mono cap" style="text-transform:none">${sizeLabel(r.size)}</span></div>`).join('') || '<div class="cap">Aucun rendu pour l\'instant.</div>'}</div>
     </div></div>`;
 }
 

@@ -32,6 +32,6 @@ export function accueilHtml(d: AccueilData): string {
     <div class="fhead"><div><div class="cap">Bienvenue</div><div class="h1" style="font-size:38px">Que veux-tu faire ?</div></div>
       <button class="btn" data-pal-open>${icon('search')}<span>Tout chercher · Ctrl+K</span></button></div>
     ${next >= 0 ? `<div class="panel acc-steps"><div class="cap">Pour démarrer · ${steps.filter((s) => s.ok).length}/3</div>${stepsHtml}</div>` : `<div class="cap">${d.notes} notes · ${d.conflicts ? `<span style="color:var(--bad)"><i class="adot"></i>${d.conflicts} contradiction${d.conflicts > 1 ? 's' : ''}</span>` : 'aucune contradiction'} · ${d.agentCalls} appel${d.agentCalls > 1 ? 's' : ''} d'IA</div>`}
-    <div class="acc-grid">${CARDS.map((c) => `<button class="acc-card" data-tab="${c.tab}">${c.art}<b>${esc(c.title)}</b><span>${esc(c.text)}</span><i>${esc(c.btn)} →</i></button>`).join('')}</div>
+    <div class="acc-grid">${CARDS.map((c) => `<button class="acc-card" data-tab="${c.tab}">${c.art}<b translate="no">${esc(c.title)}</b><span>${esc(c.text)}</span><i>${esc(c.btn)} →</i></button>`).join('')}</div>
     ${d.desktop ? '' : '<div class="cap" style="text-transform:none">Aperçu navigateur : l\'application de bureau est nécessaire pour ouvrir tes dossiers et connecter des IA.</div>'}</div>`;
 }

@@ -1,5 +1,6 @@
 /** Onglet « Outils » du Studio : ce que les IA proposent d'ajouter (outils avec code, sons, musiques, voix, polices,
  *  éléments, modèles) et ce qui est installé. L'humain seul installe, refuse, retire ou importe un dossier local. */
+import { locale } from './i18n';
 import type { Invoke } from './studioDir';
 
 export interface AddonFile { path: string; url: string; sha256: string; bytes: number }
@@ -21,7 +22,7 @@ const esc = (s: string): string => String(s ?? '').replace(/[&<>"]/g, (c) => ({ 
 export const hostOf = (url: string): string => (url ?? '').replace(/^https?:\/\//, '').split(/[/?#]/)[0] ?? '';
 export const mb = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} Go` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1e3))} Ko`);
 export const totalOf = (m: Manifest): number => m.files.reduce((a, f) => a + (f.bytes || 0), 0);
-const day = (t: number): string => new Date(t * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const day = (t: number): string => new Date(t * 1000).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** Fiche détaillée : tout ce que l'humain doit voir avant d'installer. */
 export function sheetHtml(m: Manifest): string {

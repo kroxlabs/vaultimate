@@ -1,5 +1,7 @@
 /** Guide de premier démarrage : ouvrir ses notes, brancher son IA, commencer. Pur. */
 
+import { langPick } from './shell';
+
 export type GuideStep = 'notes' | 'ia' | 'fin';
 
 const KEY = 'vh-guide';
@@ -24,5 +26,5 @@ export function guideView(step: GuideStep, o: { space: string; busy: boolean; er
       <div class="gd-choices">${choice('done', 'Commencer', 'Ouvrir le Dashboard', true)}</div>`;
   return `<div class="gd" role="dialog" aria-modal="true" aria-label="Premier démarrage"><div class="gd-box"><img src="vaultimate.svg" alt="">${body}
     ${o.busy ? '<div class="cap">Lecture de tes notes…</div>' : ''}${o.error ? `<div class="err"><i class="adot"></i>${esc(o.error)}</div>` : ''}
-    <div class="gd-foot"><span class="gd-dots" aria-hidden="true">${dots}</span>${step === 'fin' ? '' : '<button class="gd-quit" data-guide="done">Passer le guide</button>'}</div></div></div>`;
+    ${step === 'notes' ? langPick() : ''}<div class="gd-foot"><span class="gd-dots" aria-hidden="true">${dots}</span>${step === 'fin' ? '' : '<button class="gd-quit" data-guide="done">Passer le guide</button>'}</div></div></div>`;
 }

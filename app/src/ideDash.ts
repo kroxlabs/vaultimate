@@ -139,7 +139,7 @@ function body(id: WidgetId, d: DashIn): string {
   if (id === 'commits') return gh ? (gh.commits.slice(0, 8).map((c) => `<div class="row"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.s)}</span><span class="mono cap">${esc(c.h.slice(0, 7))} · ${esc(c.a)}</span></div>`).join('') || empty('Aucun commit.')) : empty('État git indisponible.');
   if (id === 'reservations') { const live = d.claims.filter((c) => expiresAt(c) > d.now); return live.length ? live.map((c) => `<div class="row"><span class="mono" style="word-break:break-all">${c.paths.map((p) => esc(p || '(tout le projet)')).join(', ')}</span><span class="cap">${esc(c.owner)} · ${Math.max(1, Math.round((expiresAt(c) - d.now) / 60000))} min</span></div>`).join('') : empty('Aucune réservation.'); }
   const t = d.tasks.filter((x) => x.status !== 'done').slice(0, 8);
-  return t.length ? t.map((x) => `<div class="row"><span>${esc(x.title)}</span><span class="cap">${esc(x.owner)}</span></div>`).join('') : empty('Aucune tâche en cours.');
+  return t.length ? t.map((x) => `<div class="row"><span translate="no">${esc(x.title)}</span><span class="cap">${esc(x.owner)}</span></div>`).join('') : empty('Aucune tâche en cours.');
 }
 
 export function ideDashView(l: Layout, d: DashIn, editing: boolean, notice = ''): string {

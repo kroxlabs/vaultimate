@@ -1,9 +1,10 @@
 /** Vues du plugin Schématisation : barre (type, 2D/3D), zone de dessin (montée ailleurs dans #sc-canvas), détail de la sélection, génération, changements à transmettre à l'agent, écart état actuel / objectif. Pur : données → HTML. */
+import { locale } from './i18n';
 import { AUTO, gap, KINDS_OF, LAYER_LABEL, nodesOf, STYPE_LABEL, STYPES, typeOf, type Layer, type SchemaState, type SComment, type SType } from './schema';
 import { diff, diffCount } from './schemaDiff';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const clock = (t: number): string => (t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const clock = (t: number): string => (t ? new Date(t).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const who = (by: string): string => (by === 'Vous' ? 'toi' : by === AUTO ? 'la génération automatique' : `l'agent ${by}`);
 const SRC_LABEL = { note: 'Une note', folder: 'Un dossier de notes', code: 'Le code du projet' } as const;
 const TYPE_HINT: Record<SType, string> = { flux: 'de gauche à droite, une colonne par étape', archi: 'de haut en bas : points d\'entrée en haut, fondations en bas', carte: 'un amas par groupe, le plus relié au centre', sequence: 'un couloir par acteur, le temps de gauche à droite' };

@@ -1,4 +1,5 @@
 /** Vues du plugin Outils : visualisation de données et modèles (templates). */
+import { locale } from './i18n';
 import { banLabel } from './bans';
 import { daList, type Da } from './da';
 import { bars, isNumeric, stats, VISU_EXT, type VisuState } from './visu';
@@ -7,7 +8,7 @@ import type { Entry } from './dev';
 import { allElements, allTags, filterElements, groupElements, ORIGINS, originLabel, TYPES, typeLabel, type Element, type ElementState, type Enter, type TexteSpec, type TransSpec, type VerreSpec } from './elements';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const f = (n: number): string => (Math.abs(n) >= 1000 ? n.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : n.toLocaleString('fr-FR', { maximumFractionDigits: 2 }));
+const f = (n: number): string => (Math.abs(n) >= 1000 ? n.toLocaleString(locale(), { maximumFractionDigits: 0 }) : n.toLocaleString(locale(), { maximumFractionDigits: 2 }));
 const head = (cap: string, title: string): string => `<div class="fhead"><div><div class="cap">${cap}</div><div class="h1" style="font-size:34px">${title}</div></div></div>`;
 
 export function visuView(v: VisuState, entries: Entry[] | null, canDisk: boolean, notice: string): string {

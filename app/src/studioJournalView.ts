@@ -1,10 +1,11 @@
 /** Bas de l'onglet Contenu : les consignes permanentes, le dossier interne du Studio et la liste lisible de ce que les IA y ont fait. */
+import { locale } from './i18n';
 import { MOTION_BASE_FR } from './motionBase';
 import { agentsOf, changeText, filterJournal, parseJournal, type JournalEntry } from './studioJournal';
 import { loadStudioDir, nestedNotice, studioInfo, type Invoke, type StudioInfo } from './studioDir';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const when = (t: number): string => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const when = (t: number): string => new Date(t).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export interface JournalState { entries: JournalEntry[]; who: string; onlyChanges: boolean; info: StudioInfo | null; check: string; error: string; busy: boolean; consignes: string }
 

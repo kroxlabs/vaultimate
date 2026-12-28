@@ -28,7 +28,7 @@ Si l'installeur n'est pas encore signé, Windows affiche un avertissement. Où e
 - Une IA peut se tromper. Les accords passent par les outils de Vaultimate : si tu donnes à une IA un autre accès à ton PC, Vaultimate ne voit pas ce qu'elle y fait.
 - Les outils que tu ajoutes toi-même tournent avec tes droits, sans bac à sable. N'ajoute que ce que tu connais.
 - La transcription est faite sur ton PC : elle est lente sur une machine modeste. Lecture de texte à l'image en français et en anglais seulement.
-- L'interface est en français.
+- L'interface existe en français, anglais, espagnol, allemand et portugais (Outils › Langue). Les traductions sont récentes : un texte oublié reste en français.
 - Le projet est jeune et tenu par une petite équipe. Garde une sauvegarde de tes notes.
 
 ## Compiler
@@ -72,7 +72,7 @@ Assistants talk to a local server (MCP) that only listens on your own machine.
 Windows 10 or 11, 64-bit. Download the installer from the [releases](https://github.com/kroxlabs/vaultimate/releases). It installs for the current user only and is removed from Windows settings. While the installer is unsigned, Windows shows a warning; see the [Code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Limits
-- Windows only, and the interface is in French.
+- Windows only. The interface comes in English, French, Spanish, German and Portuguese (Tools › Language). Translations are new: a missed text stays in French.
 - No chat model is included: bring Claude, ChatGPT with Codex, an API key or a local model.
 - Assistants make mistakes. Approvals cover Vaultimate's own tools, not any other access you give an assistant to your PC.
 - Tools you add yourself run with your own rights, without a sandbox.

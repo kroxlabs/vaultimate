@@ -1,4 +1,5 @@
 /** Dashboards : Agent, Missions, Activité, Analyse des faits. Données seulement, rendu en HTML/SVG noir et blanc. */
+import { locale } from './i18n';
 import { toolLabel } from './flux';
 import type { Registry } from '../../src/core/facts/registry';
 import type { SessionSummary } from '../../src/core/direct/dashboard';
@@ -9,7 +10,7 @@ export interface DashData {
   mcpCalls: { t: number; tool: string; error: boolean }[]; conflictKeys: Set<string>; now: number; live: boolean;
 }
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const fmt = (n: number): string => n.toLocaleString('fr-FR');
+const fmt = (n: number): string => n.toLocaleString(locale());
 const head = (cap: string, title: string): string => `<div class="fhead"><div><div class="cap">${cap}</div><div class="h1" style="font-size:34px">${title}</div></div></div>`;
 const empty = (t: string): string => `<div class="empty">${t}</div>`;
 export const bar = (rows: { label: string; n: number; bad?: number }[], max?: number): string => {
@@ -31,7 +32,7 @@ export function agentView(d: DashData): string {
     const bl = s.blockers.map((b) => `<div class="row"><span>${BLOCK[b.code] ?? b.code}</span><span class="mono flag">${b.count}</span></div>`).join('');
     return `<div class="panel"><div class="cap" style="display:flex;justify-content:space-between"><span>${esc(s.agent)}${s.model ? ' · ' + esc(s.model) : ''}</span><span class="mono">${esc(s.session.slice(0, 8))}</span></div>
       <div style="font-size:18px;font-weight:600">${esc(s.goal ?? 'Sans objectif déclaré')}</div>
-      <div class="cap">${new Date(s.from).toLocaleString('fr-FR')} · ${dur(s.to - s.from)}${s.ended ? ' · terminée' : ' · en cours'}</div>
+      <div class="cap">${new Date(s.from).toLocaleString(locale())} · ${dur(s.to - s.from)}${s.ended ? ' · terminée' : ' · en cours'}</div>
       <div class="row"><span>Appels d'outils</span><span class="mono">${s.tools.calls} (${s.tools.errors} erreur${s.tools.errors > 1 ? 's' : ''})</span></div>
       <div class="row"><span>Notes lues dans le vault</span><span class="mono">${s.vaultFiles.read} · ${s.vaultFiles.distinct} distinctes</span></div>
       <div class="row"><span>Permissions</span><span class="mono">${s.permissions.requests} demandées · <span class="${s.permissions.denied ? 'flag' : ''}">${s.permissions.denied} refusées</span></span></div>
@@ -53,7 +54,7 @@ export function missionsView(d: DashData): string {
   const cards = S.map((s) => {
     const total = s.tasks.open.length + s.tasks.done.length;
     const pct = total ? Math.round((s.tasks.done.length / total) * 100) : 0;
-    return `<div class="panel wide"><div class="cap" style="display:flex;justify-content:space-between"><span>Session ${esc(s.session.slice(0, 8))} · ${new Date(s.from).toLocaleString('fr-FR')}</span><span class="mono">${s.ended ? 'terminée' : 'en cours'}</span></div>
+    return `<div class="panel wide"><div class="cap" style="display:flex;justify-content:space-between"><span>Session ${esc(s.session.slice(0, 8))} · ${new Date(s.from).toLocaleString(locale())}</span><span class="mono">${s.ended ? 'terminée' : 'en cours'}</span></div>
       <div style="font-size:22px;font-weight:600">${esc(s.goal ?? 'Sans objectif déclaré')}</div>
       ${total ? `<div class="hbar" style="height:12px"><i style="width:${pct}%"></i></div><div class="cap">${s.tasks.done.length} faite${s.tasks.done.length > 1 ? 's' : ''} sur ${total} (${pct} %)</div>` : ''}
       ${s.steps.length ? `<div class="cap">Étapes annoncées</div>${s.steps.map((x, i) => `<div class="row"><span class="mono" style="color:var(--soft)">${i + 1}</span><span style="flex:1;margin-left:12px">${esc(x)}</span></div>`).join('')}` : ''}
@@ -79,7 +80,7 @@ export function activityView(d: DashData): string {
   const times = [...d.lines.map((l) => l.t), ...d.mcpCalls.map((c) => c.t)];
   if (!times.length) return `<div class="cmd">${head('Activité · 7 derniers jours', 'Activité')}${empty('Rien à montrer pour l\'instant. L\'activité de l\'agent et les appels MCP dessinent ici leur rythme, heure par heure.')}</div>`;
   const { grid, max } = heat(times, d.now);
-  const dayName = (i: number): string => new Date(d.now - (6 - i) * 86400000).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
+  const dayName = (i: number): string => new Date(d.now - (6 - i) * 86400000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' });
   const cells = grid.map((row, i) => `<div class="hrow"><span class="cap hd">${dayName(i)}</span>${row.map((v, h) => `<i title="${dayName(i)} ${h} h : ${v}" style="opacity:${v ? (0.18 + 0.82 * v / Math.max(1, max)).toFixed(2) : 0.07}"></i>`).join('')}</div>`).join('');
   const touched = new Map<string, { r: number; w: number }>();
   for (const l of d.lines) for (const f of l.files) { const v = touched.get(f) ?? { r: 0, w: 0 }; if (/modifié|corrig|accepté| (modifie|rédige)$/.test(l.verb)) v.w++; else v.r++; touched.set(f, v); }

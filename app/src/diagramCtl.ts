@@ -109,7 +109,7 @@ export class DiagramEditor {
     const g = this.current(d);
     const had = this.element.contains(document.activeElement);
     const focusKey = (document.activeElement as HTMLElement | null)?.dataset?.dgKey;
-    const list = d.list.map((x) => `<button class="dg-item" data-dg="select" data-arg="${x.id}" aria-pressed="${x.id === d.sel && !d.pick}"><b>${esc(x.name)}</b><small>${kindOf(x.kind).label}</small></button>`).join('');
+    const list = d.list.map((x) => `<button class="dg-item" data-dg="select" data-arg="${x.id}" aria-pressed="${x.id === d.sel && !d.pick}"><b translate="no">${esc(x.name)}</b><small>${kindOf(x.kind).label}</small></button>`).join('');
     const kinds = KINDS.map((k) => `<button data-dg="new" data-arg="${k.id}">${k.label}</button>`).join('');
     const bar = g && !d.pick ? `
       ${kindOf(g.kind).shapes.map(([s, label]) => `<button class="btn fill" data-dg="add" data-arg="${s}">+ ${label}</button>`).join('')}

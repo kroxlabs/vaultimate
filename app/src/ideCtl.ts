@@ -218,7 +218,7 @@ export class IdeScreen {
       + (total > rows.length ? `<p class="ide-note">${total - rows.length} de plus : affine la recherche.</p>` : '');
   }
   private fileView(f: NonNullable<Doc['file']>): string {
-    const head = `<div class="ide-filehead"><button data-ide="close">← Retour</button><b>${esc(f.path)}</b><span>lecture seule</span><button data-ide="copy" data-arg="${esc(f.path)}">Copier le chemin</button></div>`;
+    const head = `<div class="ide-filehead"><button data-ide="close">← Retour</button><b translate="no">${esc(f.path)}</b><span>lecture seule</span><button data-ide="copy" data-arg="${esc(f.path)}">Copier le chemin</button></div>`;
     if (f.error) return `${head}<p class="ide-note">${esc(f.error)}</p>`;
     if (!f.text) return `${head}<p class="ide-note">Lecture…</p>`;
     const lines = f.text.replace(/\r/g, '').split('\n').slice(0, 3000);
@@ -251,7 +251,7 @@ export class IdeScreen {
     const bar = (n: number, cls: string): string => `<span class="ide-bar ${cls}"><i style="width:${n ? Math.max(8, (n / max) * 100) : 0}%"></i></span>`;
     const list = b.branches.map((x) => {
       const wt = d.wts.find((w) => w.branch === x.name);
-      return `<div class="ide-br${x.current ? ' on' : ''}"><div><b>${esc(x.name)}</b>${x.current ? '<em>actuelle</em>' : ''}${x.name === b.base ? '<em>principale</em>' : ''}${x.remote ? '<em>en ligne</em>' : ''}${wt ? `<em class="agent">${esc(wt.agent)}${wt.dirty ? ` · ${wt.dirty} en cours` : ''}</em>` : ''}</div>
+      return `<div class="ide-br${x.current ? ' on' : ''}"><div><b translate="no">${esc(x.name)}</b>${x.current ? '<em>actuelle</em>' : ''}${x.name === b.base ? '<em>principale</em>' : ''}${x.remote ? '<em>en ligne</em>' : ''}${wt ? `<em class="agent">${esc(wt.agent)}${wt.dirty ? ` · ${wt.dirty} en cours` : ''}</em>` : ''}</div>
         ${x.name === b.base ? '' : `<div class="ide-ab" title="${x.behind} commit(s) en retard, ${x.ahead} en avance sur ${esc(b.base)}"><small>−${x.behind}</small>${bar(x.behind, 'behind')}${bar(x.ahead, 'ahead')}<small>+${x.ahead}</small></div>`}
         <small>${esc(x.subject)} · ${esc(x.when)}</small></div>`;
     }).join('');
