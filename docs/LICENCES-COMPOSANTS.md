@@ -13,6 +13,7 @@ Règle : aucun programme, modèle ou média n'est livré sans licence claire con
 | Crates Rust | l'application | permissives et MPL 2.0 | crates.io | `licenses/RUST-CRATES.txt`, refait par `scripts/crates-licences.mjs` |
 | whisper.cpp v1.9.6 | transcription locale | MIT | https://github.com/ggml-org/whisper.cpp | licence du dépôt copiée dans `whisper-licences/` |
 | Modèles Whisper `ggml-*.bin` (OpenAI Whisper, conversion ggml) | transcription locale | MIT (poids publiés par OpenAI) | https://huggingface.co/ggerganov/whisper.cpp | licence MIT affichée par le dépôt ; livré : `ggml-small-q5_1.bin` |
+| Détecteur de voix Silero v6.2.0 (`silero-vad.bin`, 0,9 Mo) et son programme `whisper-vad-speech-segments.exe` | retirer les mots inventés dans un silence | MIT (Silero) ; MIT (whisper.cpp) | https://github.com/snakers4/silero-vad ; modèle converti fourni dans le dépôt de whisper.cpp v1.9.6 | licence copiée dans `whisper-licences/` |
 
 ## Transcription locale (lot 3)
 

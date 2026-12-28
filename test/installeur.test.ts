@@ -29,7 +29,7 @@ test('signale ffmpeg et ffprobe manquants dans un installeur sans eux', async ()
 
 test('reconnaît ffmpeg, ffprobe, licences et Tesseract quand ils sont livrés', async () => {
   const { inspect } = await load();
-  const present = ['vaultimate.exe', 'ffmpeg.exe', 'ffprobe.exe', 'ffmpeg-licence\\LICENSE.txt', 'tesseract\\tesseract.exe', 'tesseract\\tessdata\\eng.traineddata', 'tesseract\\tessdata\\fra.traineddata', 'tesseract-licences\\VERSIONS.txt', 'licences\\LICENSE.txt', 'licences\\composants\\RUST-CRATES.txt', 'licences\\composants\\NODE-LICENSE.txt', 'whisper\\whisper-cli.exe', 'whisper\\ggml-small-q5_1.bin', 'whisper-licences\\VERSION.txt'];
+  const present = ['vaultimate.exe', 'ffmpeg.exe', 'ffprobe.exe', 'ffmpeg-licence\\LICENSE.txt', 'tesseract\\tesseract.exe', 'tesseract\\tessdata\\eng.traineddata', 'tesseract\\tessdata\\fra.traineddata', 'tesseract-licences\\VERSIONS.txt', 'licences\\LICENSE.txt', 'licences\\composants\\RUST-CRATES.txt', 'licences\\composants\\NODE-LICENSE.txt', 'whisper\\whisper-cli.exe', 'whisper\\ggml-small-q5_1.bin', 'whisper\\whisper-vad-speech-segments.exe', 'whisper\\silero-vad.bin', 'whisper-licences\\VERSION.txt'];
   assert.ok(inspect(present).every((c) => c.ok));
 });
 

@@ -413,7 +413,7 @@ import { PHOTO_TOOLS } from './photo';
 import { QUALITY_TOOLS } from './quality';
 import { REFRAME_TOOLS } from './reframe';
 import { assetPath, cleanMaterial, cleanStage, HDRI_RE, MODEL_RE, type Material, type Stage } from './scene3d';
-export const VIDEO_TOOLS = [...ATELIER_TOOLS, ...RESEARCH_TOOLS, ...RENDU_TOOLS, ...PHOTO_TOOLS, ...QUALITY_TOOLS, ...REFRAME_TOOLS, 'video_list', 'video_library', 'video_read', 'video_edit', 'video_from_script', 'character_list', 'character_talk', 'video_platform_check', 'video_cover', 'video_captions', 'video_measures', 'video_check', 'video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'sfx_make', 'reference_text', 'audio_inspect', 'video_derush', 'video_deliver', 'video_sources', 'media_source', 'reference_analyse', 'video_compare', 'video_variant', 'video_version', 'reference_add', 'reference_list', 'reference_look', 'reference_style'];
+export const VIDEO_TOOLS = [...ATELIER_TOOLS, ...RESEARCH_TOOLS, ...RENDU_TOOLS, ...PHOTO_TOOLS, ...QUALITY_TOOLS, ...REFRAME_TOOLS, 'video_list', 'video_library', 'video_read', 'video_edit', 'video_from_script', 'character_list', 'character_talk', 'video_platform_check', 'video_cover', 'video_captions', 'video_measures', 'video_check', 'video_view', 'video_listen', 'video_sheet', 'audio_tempo', 'sfx_make', 'reference_text', 'audio_inspect', 'motion_compare', 'video_derush', 'video_deliver', 'video_sources', 'media_source', 'reference_analyse', 'video_compare', 'video_variant', 'video_version', 'reference_add', 'reference_list', 'reference_look', 'reference_style'];
 /** Un Studio tient plusieurs saisons de vidéos ; la liste des fichiers du disque s'arrête à 200. */
 export const MAX_FILMS = 190;
 /** La bibliothèque de références et de styles. */

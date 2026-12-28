@@ -4,7 +4,7 @@ import type { ToolDef } from './loop';
 export const FAMILIES: [string, string, RegExp][] = [
   ['memoire', 'Lire et proposer des notes', /^(vault_overview|ask|fact|explain|query|entity|kind_list|list_conflicts|search_notes|read_note|attachment_read|propose_edit|proposal_status)$|^memory_/],
   ['projet', 'Tâches et messages', /^(task|message|feature)_|^project_status$/],
-  ['studio', 'Vidéos, affiches, contenus', /^(storyboard|video|poster|content|campaign|publish|template|marketing|audio|reference|media|marker|sfx|style)_|^(studio_more|consignes_read|rush_check)$/],
+  ['studio', 'Vidéos, affiches, contenus', /^(storyboard|video|poster|content|campaign|publish|template|marketing|audio|reference|media|marker|sfx|style|motion)_|^(studio_more|consignes_read|rush_check)$/],
   ['schemas', 'Schémas, rapports et méthodes', /^(schema|diagram|report|method|decision|review)_/],
   ['code', 'Lire le code du projet', /^(dev|worktree|claim|code)_|^project_(structure|describe)$/],
   ['perso', 'Tes outils', /^(user|mcp|tool)_/],

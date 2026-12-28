@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 /// Ordre de préférence des modèles : le plus précis d'abord ; « small » comprend bien le français, « base » et « tiny » sont les replis rapides.
 const MODEL_ORDER: &[&str] = &["large", "medium", "small", "base", "tiny"];
-const DEFAULT_LANGUAGE: &str = "fr";
+/// La langue est reconnue à l'écoute, sauf si on la donne.
+const DEFAULT_LANGUAGE: &str = "auto";
 const MAX_LANGUAGE_LEN: usize = 8;
 const PACK_DIR: &str = "packs/whisper";
 
@@ -15,7 +16,7 @@ const PACK_DIR: &str = "packs/whisper";
 pub struct Word { pub w: String, pub t: f64, pub end: f64 }
 
 #[derive(Serialize, Debug)]
-pub struct Transcript { pub words: Vec<Word>, pub language: String, pub model: String, pub seconds: f64 }
+pub struct Transcript { pub words: Vec<Word>, pub language: String, pub model: String, pub seconds: f64, /** mots inventés dans un silence ou une musique, retirés */ pub skipped: usize }
 
 /// Le mot se termine juste après son dernier son repéré ; le premier son repéré arrive un peu après le vrai début.
 const SOUND_LEAD: f64 = 0.2;
@@ -98,6 +99,36 @@ pub fn find_whisper(dirs: &[Option<PathBuf>]) -> Option<PathBuf> {
     dirs.iter().flatten().map(|d| d.join("whisper").join(name)).find(|p| p.is_file())
 }
 
+/// Le détecteur de voix livré à côté de whisper : son programme et son modèle (Silero). Absent d'une ancienne installation : on s'en passe.
+fn find_detector(dirs: &[Option<PathBuf>]) -> Option<(PathBuf, PathBuf)> {
+    let name = if cfg!(windows) { "whisper-vad-speech-segments.exe" } else { "whisper-vad-speech-segments" };
+    dirs.iter().flatten().map(|d| d.join("whisper")).map(|d| (d.join(name), d.join("silero-vad.bin"))).find(|(p, m)| p.is_file() && m.is_file())
+}
+
+/// « Speech segment 0: start = 432.00, end = 627.00 » (centièmes de seconde) → passages parlés, en secondes. Rien si la sortie n'est pas celle attendue.
+fn parse_spans(out: &str) -> Option<Vec<(f64, f64)>> {
+    if !out.contains("speech segments") { return None; }
+    let after = |l: &str, k: &str| l.split(k).nth(1)?.trim_start_matches([' ', '=']).split([',', ' ']).next()?.parse::<f64>().ok().map(|v| v / 100.0);
+    Some(out.lines().filter(|l| l.starts_with("Speech segment ")).filter_map(|l| Some((after(l, "start")?, after(l, "end")?))).collect())
+}
+
+/// Les passages parlés d'un WAV 16 kHz.
+fn speech_spans(program: &Path, model: &Path, wav: &Path) -> Option<Vec<(f64, f64)>> {
+    let done = cmd(&program.to_string_lossy()).arg("-vm").arg(model).arg("-f").arg(wav).args(["-vp", "120", "-np"]).output().ok()?;
+    if !done.status.success() { return None; }
+    parse_spans(&String::from_utf8_lossy(&done.stdout))
+}
+
+/// Dans un silence ou une musique, whisper invente (« Merci d'avoir regardé »). Un mot loin de toute voix est retiré.
+/// Au-delà de 4 mots sur 10, c'est le détecteur qui n'entend pas cette voix (un chant, par exemple) : tout est gardé, sauf si l'écoute ne rend que quelques mots.
+fn keep_spoken(words: Vec<Word>, spans: &[(f64, f64)], offset: f64) -> (Vec<Word>, usize) {
+    const NEAR: f64 = 0.35; const FEW: usize = 12;
+    let near = |w: &Word| spans.iter().any(|(a, b)| w.end - offset > a - NEAR && w.t - offset < b + NEAR);
+    let lost = words.iter().filter(|w| !near(w)).count();
+    if lost == 0 || (lost * 10 > words.len() * 4 && words.len() > FEW) { return (words, 0); }
+    (words.into_iter().filter(near).collect(), lost)
+}
+
 /// Les modèles `ggml-*.bin` trouvés dans `folder`, du préféré au moins précis.
 pub fn models_in(folder: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
@@ -140,7 +171,7 @@ fn extract_wav(source: &Path, target: &Path, from: f64, duration: Option<f64>) -
 }
 
 /// Lance le programme whisper donné sur un WAV et lit les mots. Séparé de `studio_transcribe` pour pouvoir l'essayer avec un faux programme.
-pub fn run_whisper(program: &Path, model: &Path, wav: &Path, language: &str, offset_seconds: f64) -> Result<Vec<Word>, String> {
+pub fn run_whisper(program: &Path, model: &Path, wav: &Path, language: &str, offset_seconds: f64) -> Result<(Vec<Word>, String), String> {
     let base = wav.with_extension("");
     let listen = |align: Option<&str>| {
         let mut run = cmd(&program.to_string_lossy());
@@ -153,7 +184,9 @@ pub fn run_whisper(program: &Path, model: &Path, wav: &Path, language: &str, off
     if !done.status.success() && aligner(model).is_some() { done = listen(None)?; }
     if !done.status.success() { return Err(format!("whisper a échoué (code {:?}) : {}", done.status.code(), String::from_utf8_lossy(&done.stderr).lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("raison inconnue"))); }
     let json = std::fs::read(base.with_extension("json")).map_err(|_| "whisper n'a rien écrit.".to_string())?;
-    parse_words(&String::from_utf8_lossy(&json), offset_seconds)
+    let json = String::from_utf8_lossy(&json);
+    let heard = serde_json::from_str::<serde_json::Value>(&json).ok().and_then(|v| v["result"]["language"].as_str().map(str::to_string)).filter(|l| !l.is_empty()).unwrap_or_else(|| language.to_string());
+    Ok((parse_words(&json, offset_seconds)?, heard))
 }
 
 /// Un nom à part pour chaque écoute (deux transcriptions ne se marchent pas dessus), sans accent ni second point : whisper ajoute `.json` au nom entier.
@@ -176,12 +209,16 @@ pub fn studio_transcribe(root: String, rel: String, from: Option<f64>, to: Optio
     let folder = Path::new(&root).join("rendus").join("transcription");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let wav = folder.join(work_name());
-    let outcome = extract_wav(&source, &wav, start, duration).and_then(|()| run_whisper(&program, &model, &wav, &language, start));
+    let outcome = extract_wav(&source, &wav, start, duration).and_then(|()| run_whisper(&program, &model, &wav, &language, start)).map(|(words, language)| {
+        let spans = find_detector(&dirs).and_then(|(p, m)| speech_spans(&p, &m, &wav));
+        let (words, skipped) = match spans { Some(s) => keep_spoken(words, &s, start), None => (words, 0) };
+        (words, language, skipped)
+    });
     let _ = std::fs::remove_file(&wav);
     let _ = std::fs::remove_file(wav.with_extension("json"));
-    let words = outcome?;
+    let (words, language, skipped) = outcome?;
     if words.is_empty() { return Err("Aucune parole reconnue dans ce passage (silence, musique seule, ou mauvaise langue).".into()); }
-    Ok(Transcript { words, language, model: model.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(), seconds: started.elapsed().as_secs_f64() })
+    Ok(Transcript { words, language, model: model.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(), seconds: started.elapsed().as_secs_f64(), skipped })
 }
 
 #[cfg(test)]
@@ -229,6 +266,25 @@ mod tests {
     }
 
     #[test]
+    fn un_mot_invente_dans_un_silence_est_retire_pas_un_chant() {
+        let out = "\nDetected 2 speech segments:\nSpeech segment 0: start = 432.00, end = 627.00\nSpeech segment 1: start = 727.00, end = 845.00\n"; let spans = parse_spans(out).unwrap(); assert_eq!(spans, [(4.32, 6.27), (7.27, 8.45)]);
+        assert_eq!(parse_spans("\nDetected 0 speech segments:\n"), Some(vec![])); assert_eq!(parse_spans("usage: ..."), None);
+        let w = |t: f64| Word { w: "x".into(), t, end: t + 0.3 };
+        let (kept, lost) = keep_spoken(vec![w(1.0), w(4.4), w(5.0), w(7.3)], &spans, 0.0); assert_eq!((kept.len(), lost), (3, 1));
+        assert_eq!(keep_spoken(vec![w(11.0), w(14.4)], &spans, 10.0).1, 1, "l'extrait commence à 10 s");
+        assert_eq!(keep_spoken(vec![w(1.0), w(2.0)], &[], 0.0), (vec![], 2), "rien de parlé : la phrase inventée part");
+        assert_eq!(keep_spoken((0..30).map(|i| w(20.0 + i as f64)).collect(), &spans, 0.0).1, 0, "voix non reconnue par le détecteur : tout reste");
+    }
+
+    /// Le vrai détecteur, s'il est là : VAULTIMATE_BIN_DIR et VOIX_ESSAI (un WAV 16 kHz avec 4 s de silence au début).
+    #[test]
+    #[ignore]
+    fn le_vrai_detecteur_entend_la_voix() {
+        let (p, m) = find_detector(&exe_dirs()).expect("détecteur"); let s = speech_spans(&p, &m, Path::new(&std::env::var("VOIX_ESSAI").unwrap())).unwrap();
+        assert!(!s.is_empty() && s[0].0 > 3.8, "{s:?}");
+    }
+
+    #[test]
     fn decale_les_instants_d_un_extrait() {
         assert_eq!(parse_words(SAMPLE, 10.0).unwrap()[0].t, 10.42);
     }
@@ -259,7 +315,7 @@ mod tests {
 
     #[test]
     fn la_langue_est_un_code_court() {
-        assert_eq!(clean_language(None).unwrap(), "fr");
+        assert_eq!(clean_language(None).unwrap(), "auto");
         assert_eq!(clean_language(Some(" en ")).unwrap(), "en");
         assert!(clean_language(Some("fr; rm -rf")).is_err());
         assert!(clean_language(Some("FR")).is_err());
@@ -279,7 +335,8 @@ mod tests {
         extract_wav_for_test(&wav);
         let outcome = run_whisper(&d.join("faux.cmd"), &d.join("ggml-tiny.bin"), &wav, "fr", 0.0);
         let listing: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name()).collect();
-        let words = outcome.unwrap_or_else(|e| panic!("{e} ; contenu : {listing:?}"));
+        let (words, language) = outcome.unwrap_or_else(|e| panic!("{e} ; contenu : {listing:?}"));
+        assert_eq!(language, "fr", "sans langue reconnue, celle demandée");
         assert_eq!(words.len(), 3);
         let _ = std::fs::remove_dir_all(&d);
     }

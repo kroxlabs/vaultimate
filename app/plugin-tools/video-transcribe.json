@@ -1,7 +1,7 @@
 [
  {
   "name": "video_transcribe",
-  "description": "Transcribes speech from a media file already in the Studio, locally (whisper.cpp, no external service, nothing leaves the computer), and returns the words with start and end times in seconds: the exact list to pass as `words` to video_captions. Optional from/to (seconds) transcribe only an excerpt; times stay relative to the whole file. Language defaults to French (fr). Fails with a clear message when the local transcription is not installed: then use audio_inspect and transcribe yourself.",
+  "description": "Transcribes speech from a media file already in the Studio, locally (whisper.cpp, no external service, nothing leaves the computer), and returns the words with start and end times in seconds: the exact list to pass as `words` to video_captions. Optional from/to (seconds) transcribe only an excerpt; times stay relative to the whole file. The language is recognised by itself. Fails with a clear message when the local transcription is not installed: then use audio_inspect and transcribe yourself.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -20,7 +20,7 @@
     },
     "language": {
      "type": "string",
-     "description": "Two-letter language code, default fr."
+     "description": "Two-letter language code (en, fr, es…), default auto."
     }
    },
    "required": [

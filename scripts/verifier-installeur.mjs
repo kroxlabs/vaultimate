@@ -24,6 +24,8 @@ export const COMPONENTS = [
   { name: 'Licences de Tesseract', required: false, patterns: [/tesseract-licences/i] },
   { name: 'Transcription (whisper)', required: false, patterns: [/whisper[\\/]whisper-cli\.exe$/i] },
   { name: 'Modèle de transcription', required: false, patterns: [/ggml-[\w.-]+\.bin$/i] },
+  { name: 'Détecteur de voix', required: false, patterns: [/whisper-vad-speech-segments\.exe$/i] },
+  { name: 'Modèle du détecteur de voix', required: false, patterns: [/silero-vad\.bin$/i] },
   { name: 'Licences de whisper', required: false, patterns: [/whisper-licences/i] },
 ];
 

@@ -3611,7 +3611,7 @@
  },
  {
   "name": "audio_tempo",
-  "description": "FEEL THE BEAT of a music (or of a video's soundtrack) in the Studio folder: measures the tempo (BPM), how clear the pulse is, and the beat times, computed locally (first 4 minutes). Returns the beats converted to FILM time and a CUT GRID: one cut every `every` beats (1, 2, 4 or 8; default 2). at = where the music starts in the film (default 0), from = where in the file it is played from (default 0), to = last film second to list. Use it to give each shot a duration that is a multiple of the beat so cuts and texts land ON the beat; then check with video_view / video_sheet and video_listen. Weak pulse (speech, ambience) is reported as such: do not force a grid then. Long files can answer 'still running': then call task_result.",
+  "description": "FEEL THE BEAT of a music (or of a video's soundtrack) in the Studio folder: measures the tempo (BPM), how clear the pulse is, and the beat times, computed locally (first 4 minutes). Returns the strongest hits, the parts of the music with their energy (where it rises), the beats converted to FILM time and a CUT GRID: one cut every `every` beats (1, 2, 4 or 8; default 2). at = where the music starts in the film (default 0), from = where in the file it is played from (default 0), to = last film second to list. Use it to give each shot a duration that is a multiple of the beat so cuts and texts land ON the beat; then check with video_view / video_sheet and video_listen. Weak pulse (speech, ambience) is reported as such: do not force a grid then. Long files can answer 'still running': then call task_result.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -4629,7 +4629,7 @@
  },
  {
   "name": "video_transcribe",
-  "description": "Transcribes speech from a media file already in the Studio, locally (whisper.cpp, no external service, nothing leaves the computer), and returns the words with start and end times in seconds: the exact list to pass as `words` to video_captions. Optional from/to (seconds) transcribe only an excerpt; times stay relative to the whole file. Language defaults to French (fr). Fails with a clear message when the local transcription is not installed: then use audio_inspect and transcribe yourself.",
+  "description": "Transcribes speech from a media file already in the Studio, locally (whisper.cpp, no external service, nothing leaves the computer), and returns the words with start and end times in seconds: the exact list to pass as `words` to video_captions. Optional from/to (seconds) transcribe only an excerpt; times stay relative to the whole file. The language is recognised by itself. Fails with a clear message when the local transcription is not installed: then use audio_inspect and transcribe yourself.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -4648,7 +4648,7 @@
     },
     "language": {
      "type": "string",
-     "description": "Two-letter language code, default fr."
+     "description": "Two-letter language code (en, fr, es…), default auto."
     }
    },
    "required": [
@@ -6489,6 +6489,80 @@
    "title": "Sort the videos",
    "readOnlyHint": false,
    "destructiveHint": false
+  }
+ },
+ {
+  "name": "motion_guide",
+  "description": "Short craft guides for motion design, written for the Studio's tools: idea, timing (measured durations), transitions, type, ui, sound, ending, avoid (what not to ship), remake (reproduce the movement of a reference). Read the one you need when its moment comes. Without topic: the list. The human's standing instructions and art direction win over them.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "topic": {
+     "type": "string",
+     "enum": [
+      "idea",
+      "timing",
+      "transitions",
+      "type",
+      "ui",
+      "sound",
+      "ending",
+      "avoid",
+      "remake"
+     ]
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Motion design guides",
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "motion_compare",
+  "description": "Compares, image by image and locally, the MOVEMENT of two video files of the Studio folder: a reference and your own version of it (an exported draft). Returns how early or late the copy is, whether both move at the same moments (-1 to 1), how much each one moves, the average gap between images, the worst instants, and an image with both strips one above the other. Numbers only. Use it when the human wants something to move like a reference (see motion_guide remake); the pictures, sound and logo of the reference are not to be reused. 20 s at most per call; long ones can answer 'still running': then call task_result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "reference": {
+     "type": "string",
+     "description": "path of the reference video"
+    },
+    "copy": {
+     "type": "string",
+     "description": "path of your exported draft"
+    },
+    "reference_from": {
+     "type": "number",
+     "minimum": 0,
+     "description": "start in the reference, seconds"
+    },
+    "copy_from": {
+     "type": "number",
+     "minimum": 0,
+     "description": "start in the copy, seconds"
+    },
+    "seconds": {
+     "type": "number",
+     "description": "length to compare (default: all that both have, 20 max)"
+    },
+    "fps": {
+     "type": "number",
+     "minimum": 8,
+     "maximum": 30,
+     "description": "images per second compared, default 24"
+    }
+   },
+   "required": [
+    "reference",
+    "copy"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Compare two movements",
+   "readOnlyHint": true
   }
  }
 ]

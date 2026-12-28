@@ -4,6 +4,10 @@
 
 - L'interface en anglais, espagnol, allemand et portugais, en plus du français. Au premier lancement, elle suit la langue de Windows ; ensuite, Outils › Langue.
 - L'exemple de démarrage existe aussi en anglais.
+- Studio : neuf guides de motion design livrés avec l'app (idée, durées, passages, texte, produit, son, fin, erreurs à éviter, refaire un mouvement). Ton IA lit celui qu'il faut au bon moment.
+- Studio : compare une vidéo de référence et la tienne image par image, avec le retard, le rythme et les pires instants.
+- Musique : les temps sont suivis un par un, même si le tempo bouge ; l'app donne aussi les coups forts et le moment où la musique monte.
+- Transcription : la langue est reconnue toute seule, et les mots inventés dans un silence ou une musique sont retirés.
 
 ## 0.1.1
 

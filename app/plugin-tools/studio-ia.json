@@ -641,7 +641,7 @@
  },
  {
   "name": "audio_tempo",
-  "description": "FEEL THE BEAT of a music (or of a video's soundtrack) in the Studio folder: measures the tempo (BPM), how clear the pulse is, and the beat times, computed locally (first 4 minutes). Returns the beats converted to FILM time and a CUT GRID: one cut every `every` beats (1, 2, 4 or 8; default 2). at = where the music starts in the film (default 0), from = where in the file it is played from (default 0), to = last film second to list. Use it to give each shot a duration that is a multiple of the beat so cuts and texts land ON the beat; then check with video_view / video_sheet and video_listen. Weak pulse (speech, ambience) is reported as such: do not force a grid then. Long files can answer 'still running': then call task_result.",
+  "description": "FEEL THE BEAT of a music (or of a video's soundtrack) in the Studio folder: measures the tempo (BPM), how clear the pulse is, and the beat times, computed locally (first 4 minutes). Returns the strongest hits, the parts of the music with their energy (where it rises), the beats converted to FILM time and a CUT GRID: one cut every `every` beats (1, 2, 4 or 8; default 2). at = where the music starts in the film (default 0), from = where in the file it is played from (default 0), to = last film second to list. Use it to give each shot a duration that is a multiple of the beat so cuts and texts land ON the beat; then check with video_view / video_sheet and video_listen. Weak pulse (speech, ambience) is reported as such: do not force a grid then. Long files can answer 'still running': then call task_result.",
   "inputSchema": {
    "type": "object",
    "properties": {

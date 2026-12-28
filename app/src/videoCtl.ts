@@ -20,6 +20,7 @@ import { REFS_FILE, addRef, findRef, libraryText, parseLibrary, removeRef, saveS
 import { PROV_FILE, parseSources, serializeSources, setSource, sourceLines, sourcesText, type Source, type SourceLine } from './mediaSource';
 import { askOrigins } from './declareDialog';
 import type { BriefLike } from './posterCheck';
+import { motionText, type MotionCompared } from './motionCompare';
 import { hearText, type Heard } from './audioHear';
 import { humanSaid, spentText, waitingJobs, type Rendus } from './rendus';
 import { REFRAME_TOOLS, planReframe, reframeOps, reframeText, window as reframeWindow } from './reframe';
@@ -240,6 +241,7 @@ export class VideoEditor {
     if (tool === 'audio_tempo') return this.tempoTool(d, args);
     if (tool === 'reference_text') return this.ocrTool(d, args);
     if (tool === 'audio_inspect') return this.hearTool(d, args);
+    if (tool === 'motion_compare') return this.motionTool(d, args);
     if (ATELIER_TOOLS.includes(tool)) return this.atelierRun(d, tool, args, client);
     if (RESEARCH_TOOLS.includes(tool)) return this.researchRun(d, args, client);
     if (RENDU_TOOLS.includes(tool)) return this.renduRun(d, args, client);
@@ -590,6 +592,17 @@ export class VideoEditor {
       return { text: hearText(path, h), isError: false, images: data ? [{ mime: 'image/png', data }] : undefined };
     } catch (e) { return { text: `cannot listen to it: ${String(e)}`, isError: true }; }
   }
+  /** Une référence et sa reprise, comparées image par image (deux vidéos du dossier). */
+  private async motionTool(d: Doc, args: Record<string, unknown>): Promise<{ text: string; isError: boolean; images?: { mime: string; data: string }[] }> {
+    if (!d.disk || !this.invoke) return { text: 'comparing two videos needs a workspace folder on disk', isError: true };
+    const reference = String(args.reference ?? ''), copy = String(args.copy ?? ''), num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+    for (const p of [reference, copy]) if (kindOf(p) !== 'video') return { text: `"${p}" is not a video file of the folder. reference = the video to follow, copy = an exported draft of yours (video_deliver or the export button).`, isError: true };
+    try {
+      const r = (await this.invoke('studio_motion_compare', { root: d.root, reference, copy, referenceFrom: num(args.reference_from), copyFrom: num(args.copy_from), seconds: num(args.seconds), fps: num(args.fps) })) as MotionCompared;
+      const data = String(await this.invoke('studio_image', { root: d.root, rel: r.sheet })).split(',')[1] ?? '';
+      return { text: motionText(reference, copy, r), isError: false, images: data ? [{ mime: 'image/png', data }] : undefined };
+    } catch (e) { return { text: `cannot compare them: ${String(e)}`, isError: true }; }
+  }
   /** Méthode : chaîne, modèles, idées, personnages. Un seul fichier du Studio, lu puis réécrit à chaque changement, un appel à la fois. */
   private atelierRun(d: Doc, tool: string, args: Record<string, unknown>, client: string): Promise<{ text: string; isError: boolean }> {
     const run = async (): Promise<{ text: string; isError: boolean }> => {
@@ -649,7 +662,7 @@ export class VideoEditor {
   private heard = new Map<string, Promise<TranscriptResult>>();
   private hear(d: Doc, src: string, language: unknown): Promise<TranscriptWord[]> { return this.transcript(d.root, src, language).then((r) => r.words); }
   transcript(root: string, src: string, language: unknown): Promise<TranscriptResult> {
-    const lang = typeof language === 'string' && language ? language : 'fr', key = `${root}|${src}|${lang}`, had = this.heard.get(key); if (had) return had;
+    const lang = typeof language === 'string' && language ? language : 'auto', key = `${root}|${src}|${lang}`, had = this.heard.get(key); if (had) return had;
     const p = this.invoke!('studio_transcribe', { root, rel: src, from: null, to: null, language: lang }) as Promise<TranscriptResult>;
     this.heard.set(key, p); p.catch(() => this.heard.delete(key)); return p;
   }

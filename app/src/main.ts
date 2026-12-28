@@ -87,6 +87,7 @@ import { elementsListView, elementsView, templatesView, visuView } from './tools
 import { setBans } from './bans';
 import { activeDa, bansOf, daList, daListText, daText, parseDaList, removeDa, saveDa, setDaList } from './da';
 import { MOTION_BASE } from './motionBase';
+import { guideList, guideTool } from './motionGuide';
 import { availableFonts } from './elements';
 import { allElements, elementsBlank, ELEMENT_TOOLS, elementTool, exportElement, findElement, parseElements, removeElement, saveElement, saveTuned, serializeElements, setLibrary, type ElementState } from './elements';
 import { mountElements, readTune } from './elementStage';
@@ -1307,11 +1308,12 @@ function onMcpCall(payload: { id: string; tool: string; args: Record<string, unk
     if (!invoke) { reply(`${payload.tool} needs the desktop app.`, true); return; }
     const a = (payload.args ?? {}) as Record<string, unknown>;
     const p: Promise<string> = payload.tool === 'consignes_read'
-      ? invoke('studio_consignes_get').then(async (t) => { await daLoad(); return [String(t) || 'No standing instructions yet.', ...activeDa(daList()).map(daText), MOTION_BASE].filter(Boolean).join('\n'); })
+      ? invoke('studio_consignes_get').then(async (t) => { await daLoad(); return [String(t) || 'No standing instructions yet.', ...activeDa(daList()).map(daText), MOTION_BASE, guideList()].filter(Boolean).join('\n'); })
       : typeof a.text !== 'string' || !a.text.trim() ? Promise.reject(new Error('text is required')) : invoke('studio_consignes_set', { text: a.text, append: a.mode === 'append' }).then((t) => `Standing instructions saved (shown to the human in Contenus, read before every creation):\n${String(t)}`);
     void p.then((t) => { reply(t, false); journalWrite(payload, { text: t, isError: false }); journalPanel.noteWritten(); }, (e) => { const t = String(e instanceof Error ? e.message : e); reply(t, true); journalWrite(payload, { text: t, isError: true }); });
     return;
   }
+  if (payload.tool === 'motion_guide') { const o = guideTool((payload.args ?? {}) as Record<string, unknown>); reply(o.text, o.isError); journalWrite(payload, o); return; }
   if (payload.tool === 'da_list' || payload.tool === 'da_save') {
     if (!invoke || !sTarget()) { reply(NO_STUDIO, true); return; }
     void (async () => {
