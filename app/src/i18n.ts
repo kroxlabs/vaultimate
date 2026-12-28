@@ -27,12 +27,13 @@ export function saveLang(l: Lang): void { try { localStorage.setItem(KEY, l); } 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const letters = (s: string): number => (s.replace(/\{\w+\}/g, '').match(/\p{L}/gu) ?? []).length;
 const HOLE = /\{\w+\}/g;
-/** Accords propres au français (« attend{ent} », « nouveau{x} ») : collés à un mot traduit, ils n'ont plus de sens. Le « s » reste. */
-const ENDING = /^(ent|nt|x|e|es)$/;
+/** Accords propres au français (« attend{ent} », « nouveau{x} ») : collés à un mot traduit, ils n'ont plus de sens. Le « s » du pluriel reste, sauf en allemand. */
+const ENDING = /^(ent|nt|x|e|es)$/, ENDING_S = /^(ent|nt|x|e|es|s)$/;
 interface Pattern { re: RegExp; to: string; keys: string[] }
 
 /** Traducteur d'un dictionnaire. Pur : le même texte donne toujours le même résultat. */
-export function translator(dict: Record<string, string>): (text: string) => string {
+export function translator(dict: Record<string, string>, plural = true): (text: string) => string {
+  const ending = plural ? ENDING : ENDING_S;
   const exact = new Map<string, string>(), byStart = new Map<string, Pattern[]>(), open: Pattern[] = [];
   const pieces = new Map<string, string>();
   for (const [fr, to] of Object.entries(dict)) {
@@ -61,7 +62,7 @@ export function translator(dict: Record<string, string>): (text: string) => stri
     const first = /^[\p{L}\d]+/u.exec(text)?.[0];
     for (const p of [...(first ? byStart.get(first) ?? [] : []), ...open]) {
       const m = p.re.exec(text); if (!m) continue;
-      return p.to.replace(HOLE, (h, at: number) => { const v = m[p.keys.indexOf(h) + 1] ?? ''; if (ENDING.test(v) && /\p{L}/u.test(p.to[at - 1] ?? '')) return ''; return depth < 2 && clean(v) ? v.replace(clean(v), () => one(clean(v), depth + 1)) : v; });
+      return p.to.replace(HOLE, (h, at: number) => { const v = m[p.keys.indexOf(h) + 1] ?? ''; if (ending.test(v) && /\p{L}/u.test(p.to[at - 1] ?? '')) return ''; return depth < 2 && clean(v) ? v.replace(clean(v), () => one(clean(v), depth + 1)) : v; });
     }
     // « 3 choses à faire » : le nombre, puis le reste.
     const count = /^(\d[\d\s.,]*) (.+)$/su.exec(text);
@@ -118,7 +119,7 @@ export async function startLang(): Promise<void> {
   if (want === 'fr') return;
   try {
     const dict = (want === 'en' ? await import('./lang/en.json') : want === 'es' ? await import('./lang/es.json') : want === 'de' ? await import('./lang/de.json') : await import('./lang/pt.json')).default as Record<string, string>;
-    tr = translator(dict); lang = want; document.documentElement.lang = LOCALES[want];
+    tr = translator(dict, want !== 'de'); lang = want; document.documentElement.lang = LOCALES[want];
   } catch (e) { console.error(e); return; }
   // La page est corrigée avant d'être peinte : l'observateur passe juste après chaque changement.
   new MutationObserver((l) => { for (const m of l) { if (m.type === 'childList') m.addedNodes.forEach(paint); else if (m.type === 'attributes') attrs(m.target as Element); else paint(m.target); } })

@@ -1,6 +1,7 @@
 /** Plugin Méthodes : avant un gros travail, l'IA dessine sa façon de réfléchir ; l'humain la corrige et la garde ;
  *  elle resert la fois suivante, les étapes s'allument pendant le travail et les leçons s'ajoutent à la fin.
  *  Le schéma et son éditeur sont ceux des Rapports. Modèle pur + vue. */
+import { t as tr } from '../i18n';
 import { registerPlugin, pk, type PlugCtx, type ToolOut } from '../kit';
 import { HUMAN, agentName, safeClient } from '../project';
 import { boardHtml, homeHtml } from '../methodView';
@@ -232,8 +233,9 @@ function apply(s: MState, action: string, arg: string, now: number, raw: string)
   if (action === 'unlesson') { if (!m) return false; const n = m.lessons.length; m.lessons = m.lessons.filter((l) => l.id !== arg); return n !== m.lessons.length; }
   if (action === 'template') {
     const t = TEMPLATES.find((x) => x.id === arg);
-    if (!t) return own(s, 'Nouvelle méthode', '', [{ id: 'debut', label: 'Première étape', kind: 'step', note: '', by: HUMAN }], [], now);
-    return own(s, t.title, t.when, t.nodes.map((n) => ({ note: '', ...n, by: HUMAN })), t.edges.map(([from, to, label = '']) => ({ from, to, label, by: HUMAN })), now);
+    if (!t) return own(s, tr('Nouvelle méthode'), '', [{ id: 'debut', label: tr('Première étape'), kind: 'step', note: '', by: HUMAN }], [], now);
+    // La méthode devient celle de la personne : elle est écrite dans sa langue.
+    return own(s, tr(t.title), tr(t.when), t.nodes.map((n) => ({ ...n, label: tr(n.label), note: tr(n.note ?? ''), by: HUMAN })), t.edges.map(([from, to, label = '']) => ({ from, to, label: tr(label), by: HUMAN })), now);
   }
   if (action === 'gateok' || action === 'gateno') {
     // `méthode~étape` : la réponse peut venir d'un autre écran que celui de la méthode.

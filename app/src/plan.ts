@@ -1,4 +1,5 @@
 /** « Ma journée / Ma semaine » : les tâches de tous les espaces ouverts, posées en créneaux. Pur ; les gestes sont dans planCtl.ts. */
+import { currentLang, locale } from './i18n';
 import { HUMAN, STATUS_LABEL, type Task } from './project';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
@@ -19,9 +20,19 @@ export const weekOf = (day: string): string[] => { const back = (new Date(noon(d
 export const mins = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 export const hm = (m: number): string => { const x = Math.max(0, Math.min(1440, Math.round(m))); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 /** « 18:00 » se dit « 18h », « 18:30 » se dit « 18h30 ». */
-export const said = (t: string): string => `${Number(t.slice(0, 2))}h${t.slice(3) === '00' ? '' : t.slice(3)}`;
+const inHours = (t: string): string => `${Number(t.slice(0, 2))}h${t.slice(3) === '00' ? '' : t.slice(3)}`;
+/** L'heure comme on l'écrit dans la langue choisie : 14h30, 2:30 pm, 14:30. */
+export const said = (t: string): string => {
+  const l = currentLang(), h = Number(t.slice(0, 2)), m = t.slice(3);
+  if (l === 'en') return `${h % 12 || 12}${m === '00' ? '' : `:${m}`} ${h % 24 < 12 ? 'am' : 'pm'}`;
+  return l === 'es' || l === 'de' ? `${h}:${m}` : inHours(t);
+};
 const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'], MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-export const dayName = (day: string): string => `${DAYS[new Date(noon(day)).getUTCDay()]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+const inLang = (day: string, o: Intl.DateTimeFormatOptions): string => new Date(noon(day)).toLocaleDateString(locale(), { ...o, timeZone: 'UTC' });
+/** « 4 janvier », « January 4 », « 4. Januar ». */
+const monthDay = (day: string): string => (currentLang() === 'fr' ? `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}` : inLang(day, { day: 'numeric', month: 'long' }));
+const shortDay = (day: string): string => (currentLang() === 'fr' ? DAYS[new Date(noon(day)).getUTCDay()]!.slice(0, 3) : inLang(day, { weekday: 'short' }).replace('.', ''));
+export const dayName = (day: string): string => currentLang() !== 'fr' ? inLang(day, { weekday: 'long', day: 'numeric', month: 'long' }) : `${DAYS[new Date(noon(day)).getUTCDay()]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 export const keyOf = (i: PlanItem): string => `${i.space}|${i.task.id}`;
 
 export interface Slot { item: PlanItem; day: string; from: number; to: number }
@@ -88,7 +99,7 @@ function editor(i: PlanItem, ui: PlanUi): string {
     <label>Quoi<input name="title" value="${esc(t.title)}" maxlength="200" required></label>
     <label>Jour<input name="day" type="date" value="${esc(t.start || t.due)}" required></label>
     <div class="pl-2"><label>De<input name="begin" type="time" step="300" value="${esc(t.begin ?? '')}" required></label><label>à<input name="end" type="time" step="300" value="${esc(t.end === '24:00' ? '00:00' : t.end ?? '')}"></label></div>
-    <div class="pl-meta">${esc(i.spaceLabel)} · ${STATUS_LABEL[t.status]}${t.owner === HUMAN ? '' : ` · confiée à ${esc(t.owner)}`}${t.due ? ` · à finir le ${Number(t.due.slice(8))} ${MONTHS[Number(t.due.slice(5, 7)) - 1]}` : ''}</div>
+    <div class="pl-meta">${esc(i.spaceLabel)} · ${STATUS_LABEL[t.status]}${t.owner === HUMAN ? '' : ` · confiée à ${esc(t.owner)}`}${t.due ? ` · à finir le ${monthDay(t.due)}` : ''}</div>
     <div class="btns"><button class="btn fill" type="submit">Enregistrer</button><button type="button" class="btn" data-pl="done|${k}">${t.status === 'done' ? 'Pas fini' : 'C’est fait'}</button></div>
     <div class="btns"><button type="button" class="pl-lnk" data-pl="free|${k}">Retirer du planning</button><button type="button" class="pl-lnk" data-pl="del|${k}">${ui.ask === keyOf(i) ? 'Confirmer la suppression' : 'Supprimer la tâche'}</button></div></form>`;
 }
@@ -104,17 +115,17 @@ function adder(ui: PlanUi, day: string, spaces: { id: string; label: string }[],
 export function planHtml(items: PlanItem[], ui: PlanUi, spaces: { id: string; label: string }[], cur: string, now: number): string {
   const today = localDay(now), day = ui.day || today, week = ui.mode === 'semaine', days = week ? weekOf(day) : [day];
   const sel = items.find((i) => keyOf(i) === ui.sel), todo = unplaced(items), many = spaces.length > 1;
-  const title = week ? `Semaine du ${Number(days[0].slice(8))} ${MONTHS[Number(days[0].slice(5, 7)) - 1]}` : day === today ? 'Ma journée' : dayName(day)[0].toUpperCase() + dayName(day).slice(1);
+  const title = week ? `Semaine du ${monthDay(days[0])}` : day === today ? 'Ma journée' : dayName(day)[0].toUpperCase() + dayName(day).slice(1);
   const total = days.reduce((n, d) => n + slotsOn(items, d).reduce((a, s) => a + s.to - s.from, 0), 0);
   return `<div class="cmd pl">
-    <div class="fhead"><div><div class="cap">${week ? 'Ma semaine' : day === today ? dayName(day) : 'Ma journée'}${total ? ` · ${said(hm(total % 1440)).replace(/^0h(\d+)$/, '$1 min')}${total >= 1440 ? ` et ${Math.floor(total / 1440)} j` : ''} prévues` : ''}</div><div class="h1" style="font-size:34px">${title}</div></div>
+    <div class="fhead"><div><div class="cap">${week ? 'Ma semaine' : day === today ? dayName(day) : 'Ma journée'}${total ? ` · ${inHours(hm(total % 1440)).replace(/^0h(\d+)$/, '$1 min')}${total >= 1440 ? ` et ${Math.floor(total / 1440)} j` : ''} prévues` : ''}</div><div class="h1" style="font-size:34px">${title}</div></div>
       <div class="btns pl-nav"><span class="pl-seg"><button data-pl="mode|jour" aria-pressed="${!week}">Jour</button><button data-pl="mode|semaine" aria-pressed="${week}">Semaine</button></span>
         <button class="btn" data-pl="go|-1" aria-label="Avant">‹</button><button class="btn" data-pl="go|0">Aujourd’hui</button><button class="btn" data-pl="go|1" aria-label="Après">›</button></div></div>
     ${ui.error ? `<div class="err"><i class="adot"></i>${esc(ui.error)}</div>` : ''}
     <div class="pl-body"><aside class="pl-side">${sel ? editor(sel, ui) : adder(ui, day, spaces, cur, items, now)}
-        <div class="pl-todo"><b>À placer <span class="cap">${todo.length}</span></b>${todo.length ? `<p>Glisse une tâche dans la journée.</p>${todo.slice(0, 40).map((i) => `<div class="pl-t" data-pl-todo="${esc(keyOf(i))}"><span>${esc(i.task.title)}<small>${[many ? esc(i.spaceLabel) : '', i.task.owner === HUMAN ? '' : esc(i.task.owner), i.task.due ? `<span class="${i.task.due < today ? 'late' : ''}">pour le ${Number(i.task.due.slice(8))} ${MONTHS[Number(i.task.due.slice(5, 7)) - 1]}</span>` : ''].filter(Boolean).join(' · ')}</small></span><button data-pl="put|${esc(keyOf(i))}" title="Placer au prochain moment libre" aria-label="Placer ${esc(i.task.title)}">+</button></div>`).join('')}` : '<p>Tout est placé. Tu peux aussi demander à ton IA : « organise ma soirée ».</p>'}</div></aside>
-      <div class="pl-cal${week ? ' week' : ''}">${week ? `<div class="pl-heads"><span></span>${days.map((d) => `<button data-pl="day|${d}" class="${d === today ? 'today' : ''}"><small>${DAYS[new Date(noon(d)).getUTCDay()].slice(0, 3)}</small>${Number(d.slice(8))}</button>`).join('')}</div>` : ''}
-        <div class="pl-scroll"><div class="pl-grid" style="height:${24 * HOUR}px"><div class="pl-hours">${Array.from({ length: 23 }, (_, i) => `<span style="top:${(i + 1) * HOUR}px">${i + 1}h</span>`).join('')}</div>${days.map((d) => column(items, d, ui, now)).join('')}</div></div></div></div></div>`;
+        <div class="pl-todo"><b>À placer <span class="cap">${todo.length}</span></b>${todo.length ? `<p>Glisse une tâche dans la journée.</p>${todo.slice(0, 40).map((i) => `<div class="pl-t" data-pl-todo="${esc(keyOf(i))}"><span>${esc(i.task.title)}<small>${[many ? esc(i.spaceLabel) : '', i.task.owner === HUMAN ? '' : esc(i.task.owner), i.task.due ? `<span class="${i.task.due < today ? 'late' : ''}">pour le ${monthDay(i.task.due)}</span>` : ''].filter(Boolean).join(' · ')}</small></span><button data-pl="put|${esc(keyOf(i))}" title="Placer au prochain moment libre" aria-label="Placer ${esc(i.task.title)}">+</button></div>`).join('')}` : '<p>Tout est placé. Tu peux aussi demander à ton IA : « organise ma soirée ».</p>'}</div></aside>
+      <div class="pl-cal${week ? ' week' : ''}">${week ? `<div class="pl-heads"><span></span>${days.map((d) => `<button data-pl="day|${d}" class="${d === today ? 'today' : ''}"><small>${shortDay(d)}</small>${Number(d.slice(8))}</button>`).join('')}</div>` : ''}
+        <div class="pl-scroll"><div class="pl-grid" style="height:${24 * HOUR}px"><div class="pl-hours">${Array.from({ length: 23 }, (_, i) => `<span style="top:${(i + 1) * HOUR}px">${said(hm((i + 1) * 60))}</span>`).join('')}</div>${days.map((d) => column(items, d, ui, now)).join('')}</div></div></div></div></div>`;
 }
 /** Première heure à montrer : un peu avant maintenant aujourd'hui, sinon un peu avant le premier créneau. */
 export function firstHour(items: PlanItem[], ui: PlanUi, now: number): number {

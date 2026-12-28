@@ -957,7 +957,8 @@ export class VideoEditor {
     const kind = kindOf(src);
     const el = kind === 'video' ? document.createElement('video') : kind === 'audio' ? new Audio() : new Image();
     if (el instanceof HTMLMediaElement) { el.preload = 'auto'; el.addEventListener('seeked', () => this.paint()); el.addEventListener('loadeddata', () => this.paint()); }
-    else el.addEventListener('load', () => this.paint());
+    // Sans `crossOrigin`, un calque image rend le canevas illisible (« SecurityError ») : ni image de contrôle, ni export.
+    else { el.crossOrigin = 'anonymous'; el.addEventListener('load', () => this.paint()); }
     this.els.set(src, el);
     void this.invoke('studio_media_path', { root: d.root, rel: src }).then((p) => { el.src = this.fileUrl(String(p)); }).catch(() => this.els.delete(src));
     return el;
