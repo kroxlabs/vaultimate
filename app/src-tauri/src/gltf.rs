@@ -16,7 +16,7 @@ pub fn encode_b64(b: &[u8]) -> String {
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes(); let mut out: Vec<u8> = vec![]; let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() { if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) { out.push(v); i += 3; continue; } }
+        if b[i] == b'%' && i + 2 < b.len() { if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) { out.push(v); i += 3; continue; } }
         out.push(b[i]); i += 1;
     }
     String::from_utf8_lossy(&out).to_string()
@@ -59,6 +59,8 @@ pub fn inline(json: &[u8], dir: &Path, base: &Path) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn un_nom_mal_code_ne_fait_pas_planter() { assert_eq!(percent_decode("a%éb.bin"), "a%éb.bin"); assert_eq!(percent_decode("a%20b"), "a b"); }
     #[test]
     fn encode_b64_connu() { assert_eq!(encode_b64(b"Man"), "TWFu"); assert_eq!(encode_b64(b"Ma"), "TWE="); assert_eq!(encode_b64(b"M"), "TQ=="); }
     #[test]

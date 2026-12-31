@@ -1,7 +1,8 @@
 //! Publication sur TikTok (API officielle « Content Posting »). Tout passe ici, côté Rust : le jeton ne va jamais dans la page web.
 //! Règles : seul l'humain déclenche (commandes appelées par le bouton de l'interface, jamais par un outil MCP) ; rien n'est publié sans
 //! les informations du créateur (privacy_level_options) et le consentement affichés à l'écran ; aucun service intermédiaire.
-//! Les secrets (clé, secret de l'application TikTok de l'utilisateur, jetons) sont dans `.vaultimate/secrets/tiktok.json` (droits 0600).
+//! Les secrets (clé, secret de l'application TikTok de l'utilisateur, jetons) sont dans `.vaultimate/secrets/tiktok.json`, chiffrés par Windows pour cet utilisateur
+//! (droits 0600 ailleurs) : le dossier de travail peut être synchronisé dans un nuage.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -21,11 +22,27 @@ pub struct Status { pub configured: bool, pub connected: bool, pub open_id: Stri
 
 fn now() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 fn file(root: &str) -> PathBuf { std::path::Path::new(root).join(".vaultimate").join("secrets").join("tiktok.json") }
-pub fn load(root: &str) -> Saved { std::fs::read_to_string(file(root)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
+/// Ce qui est écrit : `sealed` contient le secret de l'application et les jetons. Un fichier d'avant (en clair) se lit encore.
+#[derive(Serialize, Deserialize, Default)]
+struct Disk { #[serde(default)] client_key: String, #[serde(default)] port: u16, #[serde(default)] sealed: String }
+pub fn load(root: &str) -> Saved {
+    let Ok(t) = std::fs::read_to_string(file(root)) else { return Saved::default() };
+    let d: Disk = serde_json::from_str(&t).unwrap_or_default();
+    if d.sealed.is_empty() {
+        let old: Saved = serde_json::from_str(&t).unwrap_or_default();
+        // Ancien fichier en clair : chiffré dès la première lecture.
+        if !old.client_secret.is_empty() || old.tokens.is_some() { let _ = save(root, &old); }
+        return old;
+    }
+    // Illisible ailleurs que sur l'ordinateur où le compte a été connecté : il faut alors le reconnecter.
+    let (client_secret, tokens) = crate::models::open(&d.sealed).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    Saved { client_key: d.client_key, client_secret, port: d.port, tokens }
+}
 pub fn save(root: &str, s: &Saved) -> Result<(), String> {
     let f = file(root); std::fs::create_dir_all(f.parent().unwrap()).map_err(|e| e.to_string())?;
-    let tmp = f.with_extension("tmp"); std::fs::write(&tmp, serde_json::to_string_pretty(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); }
+    let secret = serde_json::to_string(&(&s.client_secret, &s.tokens)).map_err(|e| e.to_string())?;
+    let d = Disk { client_key: s.client_key.clone(), port: s.port, sealed: crate::models::seal(&secret)? };
+    let tmp = f.with_extension("tmp"); crate::write_private(&tmp, &serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
 }
 pub fn redirect_uri(port: u16) -> String { format!("http://127.0.0.1:{port}/callback") }
@@ -37,7 +54,7 @@ pub fn status_of(s: &Saved) -> Status {
 /* ---------- petits outils ---------- */
 pub fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 pub fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
-pub fn random_hex(n: usize) -> String { let mut b = vec![0u8; n]; getrandom::getrandom(&mut b).ok(); hex(&b) }
+pub fn random_hex(n: usize) -> String { let mut b = vec![0u8; n]; getrandom::getrandom(&mut b).expect("générateur aléatoire du système indisponible"); hex(&b) }
 /// TikTok attend le défi PKCE en hexadécimal du SHA-256 du vérificateur (et non en base64url).
 pub fn challenge(verifier: &str) -> String { use sha2::{Digest, Sha256}; hex(&Sha256::digest(verifier.as_bytes())) }
 pub fn auth_url(key: &str, redirect: &str, state: &str, ch: &str) -> String {
@@ -233,6 +250,12 @@ mod tests {
         #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; assert_eq!(std::fs::metadata(file(root)).unwrap().permissions().mode() & 0o777, 0o600); }
         let st = status_of(&load(root)); assert!(st.configured && !st.connected && st.redirect_uri == "http://127.0.0.1:53682/callback");
         assert!(!serde_json::to_string(&st).unwrap().contains("SECRET"));
+        #[cfg(windows)] assert!(!std::fs::read_to_string(file(root)).unwrap().contains("SECRET"), "rien en clair sur le disque");
+        // Un fichier d'une version précédente, en clair, se lit et se chiffre tout seul.
+        std::fs::write(file(root), r#"{"client_key":"KEY","client_secret":"SECRET","port":0,"tokens":null}"#).unwrap();
+        assert_eq!(load(root).client_secret, "SECRET");
+        #[cfg(windows)] assert!(!std::fs::read_to_string(file(root)).unwrap().contains("SECRET"));
+        assert_eq!(load(root).client_secret, "SECRET");
         s.tokens = Some(Tokens { access: "A".into(), refresh: "R".into(), expires_at: now() + 1000, refresh_expires_at: now() + 5000, open_id: "oid".into(), scope: "video.publish".into() }); save(root, &s).unwrap();
         let st = status_of(&load(root)); assert!(st.connected && st.open_id == "oid"); assert!(!serde_json::to_string(&st).unwrap().contains("\"A\""));
         std::fs::remove_dir_all(d).ok();

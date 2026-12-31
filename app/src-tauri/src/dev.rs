@@ -82,9 +82,12 @@ pub fn dev_sources(root: String, paths: Vec<String>) -> Vec<Option<String>> {
 }
 
 /* ---------- git (lecture seule : status, log, remote, check-ignore) ---------- */
+/// Ouvrir un projet ou travailler dans la copie d'une IA ne doit lancer aucun programme venu du dépôt : ni crochet, ni surveillance de fichiers.
+/// `/dev/null` et non un nom relatif : un dossier de ce nom pourrait être créé dans la copie par l'IA elle-même.
+pub const GIT_SAFE: [&str; 4] = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 fn git(root: &str, args: &[&str]) -> Result<(bool, String), String> {
     let mut c = Command::new("git");
-    c.arg("--no-optional-locks").arg("-C").arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(GIT_SAFE).arg("--no-optional-locks").arg("-C").arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     let out = c.output().map_err(|_| "git introuvable sur cet ordinateur".to_string())?;
@@ -186,7 +189,8 @@ pub fn sync_args(action: &str) -> Option<Vec<&'static str>> {
 }
 fn git_all(root: &str, args: &[&str]) -> Result<(bool, String), String> {
     let mut c = Command::new("git");
-    c.arg("-C").arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Récupérer ou envoyer est demandé par l'utilisateur : ses crochets restent, pas la surveillance de fichiers du dépôt.
+    c.args(["-c", "core.fsmonitor=false", "-C"]).arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     let out = c.output().map_err(|_| "git introuvable sur cet ordinateur".to_string())?;

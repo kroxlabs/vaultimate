@@ -464,9 +464,22 @@ fn mcp_closed(st: tauri::State<McpState>, tools: Vec<String>, extra: Vec<String>
 }
 #[tauri::command]
 fn mcp_enable(st: tauri::State<McpState>, on: bool) { st.0.enabled.store(on, std::sync::atomic::Ordering::SeqCst); }
+/// Un fichier qui porte un jeton : lisible par l'utilisateur seul (sous Windows, son dossier personnel s'en charge).
+pub(crate) fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
+    let mut f = o.open(path)?;
+    // Un fichier d'une version précédente garde ses anciens droits : on les resserre.
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; f.set_permissions(fs::Permissions::from_mode(0o600))?; }
+    std::io::Write::write_all(&mut f, text.as_bytes())
+}
 fn new_token() -> String {
     let mut b = [0u8; 24];
-    let _ = getrandom::getrandom(&mut b);
+    // Sans hasard du système, le jeton serait devinable : mieux vaut s'arrêter.
+    getrandom::getrandom(&mut b).expect("générateur aléatoire du système indisponible");
     b.iter().map(|x| format!("{:02x}", x)).collect()
 }
 #[tauri::command]
@@ -563,7 +576,7 @@ fn agents_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("mcp-agents.json"))
 }
 fn save_agents(app: &tauri::AppHandle, a: &std::collections::HashMap<String, String>) {
-    if let Some(f) = agents_file(app) { if let Some(d) = f.parent() { let _ = fs::create_dir_all(d); } let _ = fs::write(f, serde_json::to_string(a).unwrap_or_default()); }
+    if let Some(f) = agents_file(app) { if let Some(d) = f.parent() { let _ = fs::create_dir_all(d); } let _ = write_private(&f, &serde_json::to_string(a).unwrap_or_default()); }
 }
 fn load_agents(app: &tauri::AppHandle) -> std::collections::HashMap<String, String> {
     agents_file(app).and_then(|f| fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<std::collections::HashMap<String, String>>(&t).ok()).map(|m| m.into_iter().filter(|(_, v)| v.len() >= 32).collect()).unwrap_or_default()
@@ -572,7 +585,7 @@ fn token_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("mcp-token"))
 }
 fn save_token(app: &tauri::AppHandle, t: &str) {
-    if let Some(f) = token_file(app) { if let Some(d) = f.parent() { let _ = fs::create_dir_all(d); } let _ = fs::write(f, t); }
+    if let Some(f) = token_file(app) { if let Some(d) = f.parent() { let _ = fs::create_dir_all(d); } let _ = write_private(&f, t); }
 }
 fn load_token(app: &tauri::AppHandle) -> String {
     if let Some(t) = token_file(app).and_then(|f| fs::read_to_string(f).ok()) { let t = t.trim().to_string(); if t.len() >= 32 { return t; } }

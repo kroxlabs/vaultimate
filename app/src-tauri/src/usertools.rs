@@ -67,6 +67,12 @@ fn files_of(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) -> Result
     }
     Ok(())
 }
+/// Un programme rangé là où l'empreinte ne regarde pas pourrait changer après l'accord.
+fn unseen_code(arg: &str) -> bool {
+    let parts: Vec<String> = arg.split(['/', '\\']).map(str::to_ascii_lowercase).collect();
+    let code = parts.last().and_then(|n| n.rsplit_once('.')).map(|(_, e)| matches!(e, "py" | "pyw" | "pyc" | "js" | "mjs" | "cjs" | "ts" | "ps1" | "sh" | "bat" | "cmd" | "exe" | "com" | "vbs" | "rb" | "pl" | "php" | "jar")).unwrap_or(false);
+    code && parts[..parts.len() - 1].iter().any(|p| ["data", "__pycache__", ".git"].contains(&p.as_str()))
+}
 /// Empreinte de tout le code de l'outil : noms et contenus.
 fn hash_dir(dir: &Path) -> Result<String, String> {
     let mut files = vec![];
@@ -95,6 +101,7 @@ fn read_tool(dir: &Path, id: &str) -> Tool {
     if t.description.is_empty() { t.problems.push("description obligatoire : c'est ce que l'IA lit pour savoir quand s'en servir".into()); }
     t.command = list("command");
     if t.command.is_empty() || t.command[0].trim().is_empty() || v["command"].as_array().map(|a| a.len()) != Some(t.command.len()) { t.problems.push("command obligatoire, en liste : [\"python\", \"main.py\"]".into()); }
+    if t.command.iter().any(|a| unseen_code(a)) { t.problems.push("command : un programme rangé dans data/ peut changer sans ton accord ; range-le à côté de tool.json".into()); }
     if !v["inputSchema"].is_null() { if v["inputSchema"]["type"] == "object" { t.schema = v["inputSchema"].clone(); } else { t.problems.push("inputSchema : un schéma JSON de type « object »".into()); } }
     t.read_only = v["readOnly"].as_bool().unwrap_or(false);
     t.env = list("env");
@@ -615,6 +622,12 @@ pub async fn own_key(st: Own<'_>, name: String, value: String) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_programme_hors_de_l_empreinte_est_refuse() {
+        assert!(unseen_code("data/main.py") && unseen_code(".\\Data\\x.EXE"));
+        assert!(!unseen_code("main.py") && !unseen_code("data/base.sqlite") && !unseen_code(".venv/Scripts/python.exe") && !unseen_code("node"));
+    }
 
     fn fresh(tag: &str) -> (PathBuf, UserTools) {
         let d = std::env::temp_dir().join(format!("vh-own-{tag}-{}", std::process::id()));

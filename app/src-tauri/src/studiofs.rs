@@ -169,7 +169,7 @@ pub fn studio_consignes_open(app: tauri::AppHandle) -> Result<(), String> {
     let d = resolve(&app)?;
     init(&d.display().to_string())?;
     let p = d.join(CONSIGNES);
-    #[cfg(target_os = "windows")] let r = std::process::Command::new("cmd").args(["/C", "start", "", &p.display().to_string()]).spawn();
+    #[cfg(target_os = "windows")] let r = std::process::Command::new("explorer").arg(&p).spawn();
     #[cfg(target_os = "macos")] let r = std::process::Command::new("open").arg(&p).spawn();
     #[cfg(all(unix, not(target_os = "macos")))] let r = std::process::Command::new("xdg-open").arg(&p).spawn();
     r.map(|_| ()).map_err(|e| e.to_string())

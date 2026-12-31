@@ -8,6 +8,10 @@
 - Studio : compare une vidéo de référence et la tienne image par image, avec le retard, le rythme et les pires instants.
 - Musique : les temps sont suivis un par un, même si le tempo bouge ; l'app donne aussi les coups forts et le moment où la musique monte.
 - Transcription : la langue est reconnue toute seule, et les mots inventés dans un silence ou une musique sont retirés.
+- Sécurité : ouvrir un projet reçu de quelqu'un d'autre ne lance plus les programmes cachés dans son dossier Git.
+- Sécurité : une extension modifiée après ton accord est refusée, et un outil ne peut plus lancer un programme rangé hors de ce que tu as validé.
+- Sécurité : la connexion à TikTok est chiffrée par Windows, comme les clés d'IA.
+- Sécurité : le serveur local et d'autres bibliothèques sont à jour.
 
 ## 0.1.1
 

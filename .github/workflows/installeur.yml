@@ -23,8 +23,8 @@ jobs:
     name: ffmpeg, Tesseract, whisper
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
         with:
           msystem: MINGW64
           update: true
@@ -58,7 +58,7 @@ jobs:
           $txt = & "$PWD\sortie\tesseract\tesseract.exe" essai.png stdout -l fra --psm 11
           Write-Host $txt
           if ("$txt" -notmatch "SOLDES") { throw "Tesseract n'a pas lu le texte" }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: programmes
           path: sortie
@@ -73,12 +73,12 @@ jobs:
       SIGNER: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
       CONF: --config src-tauri/tauri.installateur.conf.json
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22.20.0 # Sa licence est dans licenses/NODE-LICENSE.txt : changer les deux ensemble.
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: programmes
           path: sortie
@@ -106,14 +106,14 @@ jobs:
       - name: Application à signer
         if: env.SIGNER == 'true'
         id: app
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: application-non-signee
           path: app/src-tauri/target/release/vaultimate-harness.exe
           retention-days: 7
       - name: Signer l'application
         if: env.SIGNER == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -139,7 +139,7 @@ jobs:
 
       - name: Installeur
         id: setup
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installeur-non-signe
           path: app/src-tauri/target/release/bundle/nsis/*.exe
@@ -147,7 +147,7 @@ jobs:
       # 2e signature : l'installeur.
       - name: Signer l'installeur
         if: env.SIGNER == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -169,7 +169,7 @@ jobs:
           }
       - name: Installeur signé
         if: env.SIGNER == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installeur-signe
           path: signe/installeur/*.exe

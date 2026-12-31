@@ -124,10 +124,10 @@ pub fn claude_command(dir: &Path, url: &str, token: &str, model: &str, resume: &
     let bin = crate::models::claude_bin().ok_or("Claude Code est introuvable sur cet ordinateur.")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut id = [0u8; 8];
-    let _ = getrandom::getrandom(&mut id);
+    getrandom::getrandom(&mut id).map_err(|e| e.to_string())?;
     let config = dir.join(format!("cli-mcp-{}.json", id.iter().map(|b| format!("{b:02x}")).collect::<String>()));
     let conf = json!({ "mcpServers": { "vaultimate": { "type": "http", "url": url, "headers": { "Authorization": format!("Bearer {token}") } } } });
-    std::fs::write(&config, conf.to_string()).map_err(|e| e.to_string())?;
+    crate::write_private(&config, &conf.to_string()).map_err(|e| e.to_string())?;
     let mut c = Command::new(bin);
     c.args(claude_args(&config.to_string_lossy(), model, resume)).current_dir(dir);
     // « Compte Claude » : l'abonnement, jamais une clé d'API qui traînerait dans l'environnement et serait facturée à part.

@@ -17,7 +17,7 @@ const WINDOW: usize = 12;
 fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut c = Command::new("git");
     // Ni crochet, ni programme de comparaison du dépôt : ce que l'IA a écrit ne se lance pas par un simple commit.
-    c.args(["-c", "core.hooksPath=.vaultimate-aucun-crochet", "-c", "commit.gpgsign=false", "-c", "core.quotePath=false", "-C"]).arg(dir).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(crate::dev::GIT_SAFE).args(["-c", "commit.gpgsign=false", "-c", "core.quotePath=false", "-C"]).arg(dir).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     let o = c.output().map_err(|_| "git introuvable sur cet ordinateur".to_string())?;

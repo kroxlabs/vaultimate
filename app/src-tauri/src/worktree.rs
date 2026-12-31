@@ -9,7 +9,7 @@ const DIR: &str = ".vaultimate/worktrees";
 
 fn run(root: &str, args: &[&str]) -> Result<(bool, String, String), String> {
     let mut c = Command::new("git");
-    c.arg("-C").arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(crate::dev::GIT_SAFE).arg("-C").arg(root).args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     let o = c.output().map_err(|_| "git introuvable sur cet ordinateur".to_string())?;
@@ -152,6 +152,20 @@ mod tests {
     }
     #[test]
     fn noms_et_sujets() { assert!(!valid_name("con") && !valid_name("COM1") && valid_name("conan")); assert!(valid_name("claude-code") && !valid_name("../x") && !valid_name("A") && !valid_name("")); assert_eq!(slug("Corriger l'API / users !"), "corriger-l-api-users"); }
+    /// Une IA écrit dans sa copie : un crochet qu'elle y dépose ne doit partir ni à la création, ni à la mise à jour, ni à la fusion.
+    #[test]
+    fn aucun_crochet_du_depot_ne_part() {
+        let d = repo(); let r = d.to_string_lossy().to_string(); let mark = d.join("lance.txt");
+        let hook = format!("#!/bin/sh\necho x >> '{}'\n", mark.to_string_lossy().replace('\\', "/"));
+        let put = |dir: &Path| { std::fs::create_dir_all(dir).unwrap(); for n in ["post-checkout", "post-commit", "post-merge", "pre-rebase", "prepare-commit-msg", "reference-transaction"] { let p = dir.join(n); std::fs::write(&p, &hook).unwrap(); #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap(); } } };
+        put(&d.join("crochets")); sh(&d, &["add", "."]); sh(&d, &["commit", "-q", "-m", "crochets"]);
+        sh(&d, &["config", "core.hooksPath", "crochets"]);
+        let w = add(&r, "claude", "").unwrap(); put(&Path::new(&w.path).join(".vaultimate-aucun-crochet"));
+        crate::code::commit(&r, "claude", "travail").unwrap();
+        merge(&r, "claude").unwrap();
+        assert!(!mark.exists(), "un crochet du dépôt a été lancé");
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn deux_agents_isoles_puis_fusion() {
         let d = repo(); let r = d.to_string_lossy().to_string();

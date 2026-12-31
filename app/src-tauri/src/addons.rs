@@ -186,10 +186,14 @@ fn place(root: &Path, m: &Manifest, by: &str, get: &dyn Fn(&AddonFile) -> Result
     Ok(r)
 }
 
-/// Installe une proposition (action HUMAINE : la fenêtre seule appelle cette commande).
-pub fn install(root: &Path, id: &str) -> Result<Receipt, String> {
+/// Empreinte d'un manifeste : l'accord porte sur ce que l'écran montrait, pas sur ce que l'IA a pu écrire entre-temps.
+pub fn seal_of(m: &Manifest) -> String { sha_hex(serde_json::to_string(m).unwrap_or_default().as_bytes()) }
+
+/// Installe une proposition (action HUMAINE : la fenêtre seule appelle cette commande). `seen` : l'empreinte affichée.
+pub fn install(root: &Path, id: &str, seen: &str) -> Result<Receipt, String> {
     if !slug_ok(id, 60) { return Err("id refusé".into()); }
     let p: Proposal = read_json(&props_dir(root).join(format!("{id}.json"))).ok_or("Proposition introuvable.")?;
+    if p.manifest.id != id || seal_of(&p.manifest) != seen { return Err("La proposition a changé depuis l'affichage : relis-la avant d'installer.".into()); }
     let errs = validate(&p.manifest, false);
     if !errs.is_empty() { return Err(format!("Manifeste refusé :\n- {}", errs.join("\n- "))); }
     place(root, &p.manifest, &p.by, &|f| fetch(&f.url, f.bytes))
@@ -265,6 +269,11 @@ pub fn run_tool(root: &Path, id: &str, given: &[String], timeout: Option<u64>) -
     let run = r.manifest.run.clone().ok_or("outil sans run.cmd")?;
     let exe = root.join(&r.dest).join(&run.cmd);
     if !exe.is_file() { return Err("Le fichier de l'outil a disparu : réinstalle-le.".into()); }
+    // Le code lancé est celui qui a été installé : un programme remplacé depuis ne part pas.
+    for f in r.manifest.files.iter().filter(|f| f.path == run.cmd || CODE_EXT.contains(&ext_of(&f.path).as_str())) {
+        let same = fs::read(root.join(&r.dest).join(&f.path)).map(|b| sha_hex(&b).eq_ignore_ascii_case(&f.sha256)).unwrap_or(false);
+        if !same { return Err(format!("« {} » a changé depuis l'installation : réinstalle l'outil.", f.path)); }
+    }
     let args = build_args(root, &r.manifest, given)?;
     let limit = Duration::from_secs(timeout.or(run.timeout).unwrap_or(600).clamp(1, 3600));
     let t0 = Instant::now();
@@ -314,13 +323,13 @@ fn root_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command(async)]
 pub fn addon_list(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     let r = root_of(&app)?;
-    Ok(serde_json::json!({ "installed": installed(&r), "proposals": proposals(&r), "text": list_text(&r) }))
+    Ok(serde_json::json!({ "installed": installed(&r), "proposals": proposals(&r).iter().map(|p| serde_json::json!({ "manifest": p.manifest, "by": p.by, "at": p.at, "hash": seal_of(&p.manifest) })).collect::<Vec<_>>(), "text": list_text(&r) }))
 }
 #[tauri::command(async)]
 pub fn addon_propose(app: tauri::AppHandle, manifest: String, by: String) -> Result<String, String> { propose(&root_of(&app)?, &manifest, &by) }
 /// Humain seulement (la fenêtre n'expose pas cette commande aux agents).
 #[tauri::command(async)]
-pub fn addon_install(app: tauri::AppHandle, id: String) -> Result<Receipt, String> { install(&root_of(&app)?, &id) }
+pub fn addon_install(app: tauri::AppHandle, id: String, hash: String) -> Result<Receipt, String> { install(&root_of(&app)?, &id, &hash) }
 /// Humain seulement.
 #[tauri::command(async)]
 pub fn addon_import_local(app: tauri::AppHandle, folder: String) -> Result<Receipt, String> { import_local(&root_of(&app)?, Path::new(&folder)) }
@@ -389,6 +398,30 @@ mod tests {
         assert!(msg.contains("retiré"));
         assert!(!d.join("sons/bruitages/son-pluie").exists() && installed(&d).is_empty());
         assert!(fs::read_dir(d.join(".vaultimate/ajouts-retires")).unwrap().count() >= 2, "rien n'est effacé, tout est mis de côté");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn une_proposition_modifiee_apres_l_affichage_n_est_pas_installee() {
+        let d = tmp("echange");
+        let mut m = pack("bruitage", vec![("pluie.wav", b"RIFF")]);
+        propose(&d, &serde_json::to_string(&m).unwrap(), "claude").unwrap();
+        let seen = seal_of(&proposals(&d)[0].manifest);
+        m.files[0].url = "https://ailleurs.example/pluie.wav".into();
+        propose(&d, &serde_json::to_string(&m).unwrap(), "claude").unwrap();
+        assert!(install(&d, "son-pluie", &seen).unwrap_err().contains("a changé"));
+        assert!(installed(&d).is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn un_outil_modifie_apres_l_installation_ne_part_pas() {
+        let d = tmp("modifie");
+        let mut m = pack("outil", vec![("t.exe", b"MZ")]);
+        m.run = Some(Run { cmd: "t.exe".into(), args: vec![], timeout: None });
+        let r = place(&d, &m, "claude", &|_| Ok(b"MZ".to_vec())).unwrap();
+        fs::write(d.join(&r.dest).join("t.exe"), b"MZpirate").unwrap();
+        assert!(run_tool(&d, "son-pluie", &[], None).unwrap_err().contains("a changé"));
         let _ = fs::remove_dir_all(&d);
     }
 

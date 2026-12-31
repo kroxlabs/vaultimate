@@ -19,7 +19,7 @@ pub fn publish(port: u16, token: &str) -> Result<(), String> {
     let file = dir.join("cli.json");
     let tmp = dir.join("cli.json.tmp");
     let text = descriptor(port, token, std::process::id(), env!("CARGO_PKG_VERSION")).to_string();
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    crate::write_private(&tmp, &text).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &file).map_err(|e| e.to_string())
 }
 

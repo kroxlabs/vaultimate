@@ -12,7 +12,7 @@ export interface Manifest {
   run?: { cmd: string; args: string[]; timeout?: number } | null;
   access?: { read: string[]; write: string[] };
 }
-export interface Proposal { manifest: Manifest; by: string; at: number }
+export interface Proposal { manifest: Manifest; by: string; at: number; /** Empreinte de ce qui est affiché : l’accord ne vaut que pour elle. */ hash: string }
 export interface Receipt { manifest: Manifest; proposed_by: string; installed_at: number; dest: string; verified: boolean }
 export interface AddonState { installed: Receipt[]; proposals: Proposal[]; open: string; msg: string; error: string; busy: boolean }
 
@@ -81,7 +81,7 @@ export class AddonsPanel {
     if (a === 'refresh') { await this.refresh(); return; }
     this.s.busy = true; this.s.error = ''; this.s.msg = a === 'install' ? 'Téléchargement et vérification en cours…' : ''; this.draw();
     try {
-      if (a === 'install') { const r = (await this.invoke('addon_install', { id })) as Receipt; this.s.msg = `« ${r.manifest.name} » installé dans ${r.dest}/ (empreintes vérifiées).`; }
+      if (a === 'install') { const r = (await this.invoke('addon_install', { id, hash: this.s.proposals.find((p) => p.manifest.id === id)?.hash ?? '' })) as Receipt; this.s.msg = `« ${r.manifest.name} » installé dans ${r.dest}/ (empreintes vérifiées).`; }
       else if (a === 'remove') this.s.msg = String(await this.invoke('addon_remove', { id }));
       else if (a === 'import') {
         const folder = (await this.invoke('pick_vault')) as string | null;

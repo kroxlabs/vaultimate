@@ -250,7 +250,7 @@ pub fn run_claude(dir: &Path, url: &str, token: &str, prompt: &str, model: &str,
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let config = dir.join("wake-mcp.json");
     let conf = json!({ "mcpServers": { "vaultimate": { "type": "http", "url": url, "headers": { "Authorization": format!("Bearer {}", token) } } } });
-    fs::write(&config, conf.to_string()).map_err(|e| e.to_string())?;
+    crate::write_private(&config, &conf.to_string()).map_err(|e| e.to_string())?;
     let mut c = Command::new(bin);
     c.args(claude_args(prompt, &config.to_string_lossy(), model)).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // « Compte Claude » : l'abonnement, jamais une clé d'API qui traînerait dans l'environnement et serait facturée à part.
