@@ -2362,7 +2362,9 @@ mod brouillon {
         let a = render(root.clone(), spec(false, "n"), &|_| {}).unwrap(); let b = render(root.clone(), spec(true, "m"), &|_| {}).unwrap();
         let size = |o: &str| std::fs::metadata(dir.join(o)).unwrap().len() as f64;
         let (sa, sb) = (size(&a.out), size(&b.out));
-        assert!(sb > sa * 1.1, "qualité max : {sb} octets contre {sa}");
+        // L'encodeur d'Apple vise un débit et s'en écarte un peu sur 2 s de vidéo : l'écart mesuré y est plus faible (8 % sur un Mac Intel).
+        let marge = if video_encoder(21, 640, 360).unwrap().name == "h264_videotoolbox" { 1.03 } else { 1.1 };
+        assert!(sb > sa * marge, "qualité max : {sb} octets contre {sa}");
         let dur = |o: &str| studio_probe(root.clone(), o.to_string()).unwrap().duration;
         assert!((dur(&a.out) - dur(&b.out)).abs() < 0.2, "même durée");
         let _ = std::fs::remove_dir_all(&dir);

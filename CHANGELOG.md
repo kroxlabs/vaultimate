@@ -12,6 +12,8 @@
 - Sécurité : une extension modifiée après ton accord est refusée, et un outil ne peut plus lancer un programme rangé hors de ce que tu as validé.
 - Sécurité : la connexion à TikTok est chiffrée par Windows, comme les clés d'IA.
 - Sécurité : le serveur local et d'autres bibliothèques sont à jour.
+- Versions d'essai pour Mac et Linux, construites et testées par GitHub.
+- GitHub certifie l'origine des fichiers publiés.
 
 ## 0.1.1
 
