@@ -923,13 +923,15 @@ pub fn pick_encoder(listing: &str, crf: u32, w: u32, h: u32) -> Option<Encoder> 
     let has = |n: &str| listing.lines().any(|l| l.split_whitespace().nth(1) == Some(n));
     let name = ENCODERS.iter().find(|n| has(n))?;
     // débit de repli pour les encodeurs sans « crf » : ~0,1 bit par pixel et par image à 30 i/s, ajusté par la qualité demandée
-    let mbps = ((w as f64 * h as f64 * 30.0 * 0.10 * 1.06f64.powi(23 - crf.min(51) as i32)) / 1e6).clamp(1.0, 60.0);
+    let mbps = ((w as f64 * h as f64 * 30.0 * 0.10 * 1.06f64.powi(23 - crf.min(51) as i32)) / 1e6).clamp(0.3, 60.0);
     let br = vec!["-b:v".to_string(), format!("{:.1}M", mbps)];
     let args: Vec<String> = match *name {
         "libx264" => vec!["libx264".into(), "-preset".into(), "veryfast".into(), "-crf".into(), crf.to_string()],
         "h264_nvenc" => vec!["h264_nvenc".into(), "-cq".into(), crf.to_string(), "-b:v".into(), "0".into()],
         // Media Foundation à débit fixe s'effondre en gros carrés sur une scène chargée après un plan calme (mesuré le 27/12) : on vise une qualité.
         "h264_mf" => vec!["h264_mf".into(), "-rate_control".into(), "quality".into(), "-quality".into(), mf_quality(crf).to_string()],
+        // Un Mac sans encodeur matériel disponible (machine virtuelle, session distante) passe par l'encodeur logiciel d'Apple au lieu d'échouer.
+        "h264_videotoolbox" => std::iter::once("h264_videotoolbox".to_string()).chain(br).chain(["-allow_sw".to_string(), "1".to_string()]).collect(),
         n => std::iter::once(n.to_string()).chain(br).collect(),
     };
     Some(Encoder { name: name.to_string(), args })
@@ -1706,6 +1708,7 @@ mod tests {
         assert_eq!((mf_quality(21), mf_quality(16), mf_quality(0), mf_quality(51)), (85, 95, 100, 40));
         let hi = pick_encoder(&l(&["libopenh264"]), 14, 1080, 1920).unwrap(); let lo = pick_encoder(&l(&["libopenh264"]), 28, 1080, 1920).unwrap();
         let mb = |e: &Encoder| e.args[2].trim_end_matches('M').parse::<f64>().unwrap(); assert!(mb(&hi) > mb(&lo) && mb(&lo) >= 1.0 && mb(&hi) <= 60.0, "{} {}", mb(&hi), mb(&lo));
+        let e = pick_encoder(&l(&["h264_videotoolbox"]), 20, 1080, 1920).unwrap(); assert_eq!(e.args[3..], ["-allow_sw", "1"]);
         assert!(pick_encoder(&l(&["mpeg4", "libx264rgb"]), 20, 640, 360).is_none(), "libx264rgb n'est pas libx264");
         assert!(pick_encoder("", 20, 640, 360).is_none());
     }
