@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      programmes:
+        description: "Numéro d'une exécution « Installeur Windows » : les tests prennent son ffmpeg"
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   windows:
@@ -23,4 +28,19 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm --prefix app run build:web
+      # Les tests du Studio montent de vraies vidéos : il leur faut ffmpeg.
+      - name: ffmpeg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.programmes }}
+        run: |
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n programmes -D "$RUNNER_TEMP/programmes"
+            F=$(find "$RUNNER_TEMP/programmes" -name 'ffmpeg*.exe' | head -1); P=$(find "$RUNNER_TEMP/programmes" -name 'ffprobe*.exe' | head -1)
+            mkdir "$RUNNER_TEMP/ff"; cp "$F" "$RUNNER_TEMP/ff/ffmpeg.exe"; cp "$P" "$RUNNER_TEMP/ff/ffprobe.exe"
+            cygpath -w "$RUNNER_TEMP/ff" >> "$GITHUB_PATH"; "$RUNNER_TEMP/ff/ffmpeg.exe" -version | head -1
+          else
+            choco install ffmpeg -y --no-progress
+          fi
       - run: npm run check:rust
