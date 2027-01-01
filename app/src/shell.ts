@@ -4,6 +4,7 @@ import type { Job } from './jobs';
 import type { Env, EnvView, NavSpace, View } from './nav';
 import { icon } from './nav';
 import type { Plan, StepState } from './team';
+import { UNI } from './unified';
 import { nameOf, type Mark, type Work } from './works';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
@@ -34,7 +35,7 @@ export interface Shop { env: Env; view: View; tabs: EnvView[]; more: number; all
 export function shopBar(o: Shop): string {
   const on = (v: EnvView): boolean => v.view === o.view || o.env.views.some((x) => x.view === o.view && x.sub === v.view);
   const tabs = o.tabs.length > 1 || o.more ? o.tabs.map((v) => `<button role="tab" aria-selected="${on(v)}" ${o.off(v.view) ? 'disabled' : `data-tab="${v.view}"`}>${esc(v.label)}</button>`).join('') + (o.more || o.all ? `<button class="sh-more" data-simple="${o.all ? 'on' : 'off'}">${o.all ? 'Moins' : 'Plus'}</button>` : '') : '';
-  const pick = o.spaces.length ? `<label class="sh-space"><span class="sr">Projet</span><select data-space-pick>${o.spaces.map((s) => `<option value="${esc(s.id)}"${s.id === o.space ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>` : '';
+  const pick = o.spaces.length ? `<label class="sh-space"><span class="sr">Projet</span><select data-space-pick>${o.spaces.map((s) => `<option value="${esc(s.id)}"${s.id === UNI ? '' : ' translate="no"'}${s.id === o.space ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>` : '';
   return `<header class="sh-top sh-shop"><button class="sh-back" data-tab="${o.back}">${icon('back')}<span>Retour</span>${o.waiting ? `<i class="sh-dot"></i><span class="sr">${many(o.waiting, 'chose t’attend', 'choses t’attendent')} à l’accueil</span>` : ''}</button>${o.tabs.some((v) => v.label === o.env.label) ? '' : `<b class="sh-name">${esc(o.env.label)}</b>`}
     <div class="sh-tabs" role="tablist" aria-label="${esc(o.env.label)}">${tabs}</div><div class="sh-end">${o.extra}${pick}<button class="sh-ico" data-pal-open aria-label="Rechercher" title="Rechercher (Ctrl K)">${icon('search')}</button></div></header>`;
 }

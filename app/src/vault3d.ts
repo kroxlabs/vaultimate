@@ -660,8 +660,8 @@ export class Vault3D {
     const N = this.graph.nodes.length, E = this.graph.edges.length;
     const vis = visibleCount(this.folderOf, this.hidden);
     const conf = this.graph.nodes.filter((n) => n.issues.length).length;
-    const cut = this.drawn < E ? ` · ${fmt(this.drawn)} liens dessinés` : '';
-    this.ui.stats.innerHTML = `<b>${fmt(vis)}</b>${vis !== N ? ` / ${fmt(N)}` : ''} notes · <b>${fmt(E)}</b> liens${cut} · ${conf ? `<span class="vb-a"><u class="vb-adot"></u>${fmt(conf)} en conflit</span>` : 'aucun conflit'}`;
+    const cut = this.drawn < E ? ` · <span>${fmt(this.drawn)} liens dessinés</span>` : '';
+    this.ui.stats.innerHTML = `<b>${fmt(vis)}</b>${vis !== N ? ` / ${fmt(N)}` : ''} <span>notes</span> · <b>${fmt(E)}</b> <span>${E > 1 ? 'liens' : 'lien'}</span>${cut} · ${conf ? `<span class="vb-a"><u class="vb-adot"></u>${fmt(conf)} en conflit</span>` : '<span>aucun conflit</span>'}`;
   }
 
   private shortPath(i: number): string { const p = this.paths[i] ?? ''; const k = p.indexOf('\u0001'); return k >= 0 ? p.slice(k + 1) : p; }
@@ -674,7 +674,7 @@ export class Vault3D {
     const more = this.degree[i] - near.length;
     const date = n.mtime ? new Date(n.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
     card.hidden = false;
-    card.innerHTML = `<div class="vb-ch"><span class="vb-dot" style="background:${folderColor(this.folderOf[i])}"></span><span class="vb-cf">${esc(this.folderName(this.folderOf[i]))}</span><button type="button" class="vb-x" data-vb-close aria-label="Désélectionner">×</button></div>
+    card.innerHTML = `<div class="vb-ck">Nœud sélectionné</div><div class="vb-ch"><span class="vb-dot" style="background:${folderColor(this.folderOf[i])}"></span><span class="vb-cf">${esc(this.folderName(this.folderOf[i]))}</span><button type="button" class="vb-x" data-vb-close aria-label="Désélectionner">×</button></div>
       <div class="vb-ct" translate="no">${esc(n.name)}</div><div class="vb-cp">${esc(this.shortPath(i))}</div>
       <div class="vb-cm">${fmt(this.degree[i])} lien${this.degree[i] > 1 ? 's' : ''}${date ? ` · ${esc(date)}` : ''}${n.issues.length ? ' · <span class="vb-a"><u class="vb-adot"></u>conflit de faits</span>' : ''}</div>
       ${near.length ? `<div class="vb-cn">${near.map((j) => `<button type="button" data-vb-node="${j}"><i style="background:${this.graph.nodes[j].issues.length ? '#F5B14C' : folderColor(this.folderOf[j])}"></i>${esc(this.names[j])}</button>`).join('')}${more > 0 ? `<span>+ ${fmt(more)} autres</span>` : ''}</div>` : '<div class="vb-cm">Aucun lien : note isolée.</div>'}

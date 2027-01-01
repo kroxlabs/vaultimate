@@ -51,3 +51,8 @@ for (const l of ['en', 'es', 'de', 'pt']) test(`langue : dictionnaire ${l}, mêm
   assert.ok(Object.keys(d).length > 2500);
   for (const [fr, to] of Object.entries(d)) { assert.equal(holes(to), holes(fr), fr); assert.ok(to.trim(), fr); assert.ok(!/[<>]/.test(to) || /[<>]/.test(fr), fr); }
 });
+for (const l of ['en', 'es', 'de', 'pt']) test(`langue : vue 3D et schémas entièrement traduits (${l})`, () => {
+  const tr = translator(JSON.parse(readFileSync(`app/src/lang/${l}.json`, 'utf8')) as Record<string, string>, l !== 'de');
+  for (const s of ['liens', 'aucun conflit', 'Nœud sélectionné', '12 liens dessinés', '4 liens', 'Flux / processus', 'NIVEAU 2', 'FONDATIONS']) assert.notEqual(tr(s), s);
+  assert.ok(!/content: 'Nœud/.test(readFileSync('app/src/style.css', 'utf8')), 'un texte du CSS n’est jamais traduit : l’écrire dans la page');
+});

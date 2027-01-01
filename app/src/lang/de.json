@@ -4429,5 +4429,13 @@
 "Refaire un mouvement": "Eine Bewegung nachbauen",
 "relit un guide de motion design": "liest einen Motion-Design-Leitfaden",
 "compare deux mouvements": "vergleicht zwei Bewegungen",
-"lecture": "gelesen"
+"lecture": "gelesen",
+"notes": "Notizen",
+"lien": "Link",
+"liens": "Links",
+"Nœud sélectionné": "Ausgewählter Knoten",
+"{0} liens dessinés": "{0} Links gezeichnet",
+"Flux / processus": "Ablauf / Prozess",
+"FONDATIONS": "FUNDAMENTE",
+"NIVEAU {0}": "EBENE {0}"
 }

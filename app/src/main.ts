@@ -5,7 +5,7 @@ import type { VaultIO } from '../../src/core/changes';
 import { planFix, type Plan } from './correct';
 import { conflictId, conflictsView, type Conflict } from './conflicts';
 import { aboutHtml } from './about';
-import { currentLang, locale, startLang, saveLang, isLang } from './i18n';
+import { currentLang, locale, startLang, saveLang, isLang, t } from './i18n';
 import { finishGuide, guideDone, guideView as startGuideView, type GuideStep } from './guide';
 import { diskIO, memoryIO } from './io';
 import { factsBlock } from '../../src/core/agent/ask';
@@ -2301,11 +2301,13 @@ function iaBlock(f: IaFilter, picker: boolean, tall: boolean): string {
     : '<div class="empty">Rien à relier pour l\'instant : dès qu\'un agent appelle le serveur MCP, déclare une mission ou prend une tâche, il apparaît ici avec ses liens.</div>';
   return `<div class="iablock">${chips}${scene}${det}</div>`;
 }
+/** Les noms de la vue 3D ne sont pas traduits (ils sont à la personne), sauf ce résumé écrit par l'application. */
+const workLabel = (s: string): string => { if (!s.startsWith('Travaille dans Vaultimate')) return s; const v = t(s[0].toLowerCase() + s.slice(1)); return v[0].toUpperCase() + v.slice(1); };
 function mountIa(): void {
   const host = document.getElementById('gxi');
   if (!host || !iaCur) { gxi.hide(); return; }
   const sc = iaCur; gxi.onPick = (id) => { st.iaSel = id; render(); };
-  if (!gxi.show(host, sc.graph, sc.paths, (id) => clipLabel(sc.nodes.get(id)?.label ?? id))) host.insertAdjacentHTML('beforeend', '<div class="empty">La 3D n\'est pas disponible sur cet appareil : le reste de Vaultimate fonctionne.</div>');
+  if (!gxi.show(host, sc.graph, sc.paths, (id) => clipLabel(workLabel(sc.nodes.get(id)?.label ?? id)))) host.insertAdjacentHTML('beforeend', '<div class="empty">La 3D n\'est pas disponible sur cet appareil : le reste de Vaultimate fonctionne.</div>');
 }
 const permTarget = (): Space | undefined => { const rs = reals().filter((x) => x.reg); return rs.find((x) => x.id === st.permSpace) ?? rs.find((x) => x.id === curId) ?? rs[0]; };
 function typesHtml(): string {

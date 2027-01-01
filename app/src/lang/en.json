@@ -4429,5 +4429,13 @@
 "Refaire un mouvement": "Remaking a movement",
 "relit un guide de motion design": "is rereading a motion design guide",
 "compare deux mouvements": "is comparing two movements",
-"lecture": "read"
+"lecture": "read",
+"notes": "notes",
+"lien": "link",
+"liens": "links",
+"Nœud sélectionné": "Selected node",
+"{0} liens dessinés": "{0} links drawn",
+"Flux / processus": "Flow / process",
+"FONDATIONS": "FOUNDATIONS",
+"NIVEAU {0}": "LEVEL {0}"
 }

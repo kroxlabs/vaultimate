@@ -1164,6 +1164,10 @@ svg.ic { flex: none; }
 .tabs { height: 40px; flex: none; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: var(--glass); }
 .tabs button { flex: 1; border-radius: 9px; font-size: 13px; color: var(--soft); }
 .tabs button[aria-selected='true'] { background: var(--sel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.seg { display: inline-flex; flex: none; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: var(--glass); }
+.seg button { min-width: 40px; min-height: 30px; padding: 0 12px; border-radius: 9px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed='true'] { background: var(--sel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }
 
 /* Boutons et champs */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 1px solid var(--btn-line); border-radius: 9px; background: var(--wash); color: var(--ink); font: 500 13px/20px 'VA Sans', sans-serif; letter-spacing: 0; text-transform: none; }
@@ -1269,7 +1273,7 @@ input, select, textarea { font-family: inherit; }
 .vb-cn i { width: 6px; height: 6px; display: block; flex: none; border-radius: 50%; }
 .vb-cn span { font: 500 11px 'VA Mono', monospace; color: var(--vb-mute); align-self: center; padding-left: 4px; }
 .vb-cb { display: flex; gap: 8px; margin-top: 14px; }
-.vb-btn { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid rgba(244,244,245,.16); border-radius: 9px; background: rgba(255,255,255,.05); font: 500 13px/20px 'VA Sans', sans-serif; color: #F4F4F5; }
+.vb-root .vb-btn { height: 30px; flex: none; white-space: nowrap; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid rgba(244,244,245,.16); border-radius: 9px; background: rgba(255,255,255,.05); font: 500 13px/20px 'VA Sans', sans-serif; color: #F4F4F5; }
 .vb-btn:hover { background: var(--vb-sel); }
 .vb-btn.vb-fill { background: #F4F4F5; color: #0B0B0F; border-color: transparent; }
 .vb-btn.vb-fill:hover { opacity: .88; }
@@ -1393,7 +1397,7 @@ input, select, textarea { font-family: inherit; }
 
 /* Lot 2 : touches d'instrument sur la vue 3D */
 .vb-adot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--vb-alert); margin-right: 6px; vertical-align: middle; flex: none; text-decoration: none; }
-.vb-card:not([hidden])::before { content: 'Nœud sélectionné'; display: block; margin-bottom: 8px; font: 500 11px/16px 'VA Mono', ui-monospace, monospace; letter-spacing: .02em; color: var(--vb-mute); }
+.vb-ck { margin-bottom: 8px; font: 500 11px/16px 'VA Mono', ui-monospace, monospace; letter-spacing: .02em; color: var(--vb-mute); }
 .vb-root::after { content: '0   25   50   75   100'; white-space: pre; position: absolute; z-index: 1; left: calc(var(--padL) + 16px); right: calc(var(--padR) + 16px); bottom: 2px; font: 500 9px/10px 'VA Mono', ui-monospace, monospace; letter-spacing: .04em; color: var(--vb-mute); pointer-events: none; text-align: justify; text-align-last: justify; white-space: normal; word-spacing: 0; }
 
 /* Marqueurs d'état : points de 6 px à la place des glyphes ▲ ● ○ ◆ */
@@ -1703,6 +1707,10 @@ button:active:not(:disabled) { transform: scale(.97); }
 /* Dossier du Studio en lecture : un bandeau le dit, sur toute machine (la lecture dépend de la taille du dossier et du disque). */
 .vd[data-loading] { position: relative; }
 .vd[data-loading]::before { content: 'Lecture du dossier du Studio… (films, médias)'; display: block; padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; background: var(--card, rgba(255,255,255,.06)); color: var(--soft); font-size: 12px; animation: pulse-load 1.2s ease-in-out infinite; }
+.vd[data-loading]:lang(en)::before { content: 'Reading the Studio folder… (films, media)'; }
+.vd[data-loading]:lang(es)::before { content: 'Leyendo la carpeta del Studio… (películas, medios)'; }
+.vd[data-loading]:lang(de)::before { content: 'Studio-Ordner wird gelesen… (Filme, Medien)'; }
+.vd[data-loading]:lang(pt)::before { content: 'Lendo a pasta do Studio… (filmes, mídias)'; }
 @keyframes pulse-load { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .vd[data-loading]::before { animation: none; } }
 

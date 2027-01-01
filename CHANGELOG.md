@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.1.3
+
+- Vue 3D des notes et schémas : les mots restés en français sont traduits en anglais, espagnol, allemand et portugais.
+- Fiche d'une note dans la vue 3D : les boutons « Ouvrir la note » et « Centrer » ont retrouvé leur marge.
+- Schémas : les boutons « 2D » et « 3D » sont séparés, et on voit lequel est actif.
+- Le nom de tes dossiers de notes n'est plus jamais traduit.
+
 ## 0.1.2
 
 - L'interface en anglais, espagnol, allemand et portugais, en plus du français. Au premier lancement, elle suit la langue de Windows ; ensuite, Outils › Langue.
