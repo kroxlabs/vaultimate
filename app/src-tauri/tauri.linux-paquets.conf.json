@@ -2,6 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "externalBin": ["binaries/vaultimate"],
-    "linux": { "deb": { "depends": ["ffmpeg"], "recommends": ["tesseract-ocr", "tesseract-ocr-fra"] } }
+    "linux": { "deb": { "depends": ["ffmpeg (>= 7:6.1)"], "recommends": ["tesseract-ocr", "tesseract-ocr-fra"] } }
   }
 }

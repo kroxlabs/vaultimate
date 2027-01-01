@@ -26,7 +26,7 @@ jobs:
         include:
           - { nom: mac-apple-silicon, os: macos-latest, triplet: aarch64-apple-darwin, conf: src-tauri/tauri.mac.conf.json, formats: 'app,dmg' }
           - { nom: mac-intel, os: macos-15-intel, triplet: x86_64-apple-darwin, conf: src-tauri/tauri.mac.conf.json, formats: 'app,dmg' }
-          - { nom: linux-x64, os: ubuntu-22.04, triplet: x86_64-unknown-linux-gnu, conf: src-tauri/tauri.linux-paquets.conf.json, formats: 'deb,appimage' }
+          - { nom: linux-x64, os: ubuntu-24.04, triplet: x86_64-unknown-linux-gnu, conf: src-tauri/tauri.linux-paquets.conf.json, formats: 'deb,appimage' }
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
@@ -56,6 +56,7 @@ jobs:
           B=app/src-tauri/binaries; mkdir -p "$B"
           for n in ffmpeg ffprobe; do cp "$RUNNER_TEMP/ffmpeg/$n" "$B/$n-${{ matrix.triplet }}"; done
           cp -r "$RUNNER_TEMP/ffmpeg/LICENSE" "$B/ffmpeg-licence"
+          echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
       - name: Commande « vaultimate »
         run: node scripts/build-cli-exe.mjs
       - name: Tests de la partie Rust
