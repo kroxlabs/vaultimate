@@ -76,7 +76,7 @@ jobs:
       - name: Rassembler
         run: |
           mkdir paquets
-          find app/src-tauri/target/release/bundle -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} paquets/ \;
+          find app/src-tauri/target/release/bundle -type f \( -name 'Vaultimate_*.dmg' -o -name 'Vaultimate_*.deb' -o -name 'Vaultimate_*.AppImage' \) -exec cp {} paquets/ \;
           ls -l paquets
       - name: Certifier l'origine (dépôt public seulement)
         if: github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
