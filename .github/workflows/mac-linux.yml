@@ -1,0 +1,90 @@
+name: Mac et Linux (essai)
+
+# Versions d'essai : ffmpeg est livré sur Mac ; sur Linux, c'est celui du système. Ni Tesseract ni whisper dans les deux cas.
+# Mac : signature locale seulement (« ad hoc »), sans certificat Apple. Rien n'est publié par ce workflow.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['ci/**']
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: mac-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paquets:
+    name: ${{ matrix.nom }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: mac-apple-silicon, os: macos-latest, triplet: aarch64-apple-darwin, conf: src-tauri/tauri.mac.conf.json, formats: 'app,dmg' }
+          - { nom: mac-intel, os: macos-15-intel, triplet: x86_64-apple-darwin, conf: src-tauri/tauri.mac.conf.json, formats: 'app,dmg' }
+          - { nom: linux-x64, os: ubuntu-22.04, triplet: x86_64-unknown-linux-gnu, conf: src-tauri/tauri.linux-paquets.conf.json, formats: 'deb,appimage' }
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.20.0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bibliothèques Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential curl wget file patchelf xvfb ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - run: npm --prefix app ci --no-audit --no-fund
+      - name: Tests de l'interface et des outils
+        run: npm test
+      - name: ffmpeg et ffprobe (Mac)
+        if: runner.os == 'macOS'
+        env:
+          FFMPEG_SHA256: 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+        run: |
+          brew list nasm >/dev/null 2>&1 || brew install nasm
+          scripts/build-ffmpeg-lgpl.sh macos "$RUNNER_TEMP/ffmpeg"
+          B=app/src-tauri/binaries; mkdir -p "$B"
+          for n in ffmpeg ffprobe; do cp "$RUNNER_TEMP/ffmpeg/$n" "$B/$n-${{ matrix.triplet }}"; done
+          cp -r "$RUNNER_TEMP/ffmpeg/LICENSE" "$B/ffmpeg-licence"
+      - name: Commande « vaultimate »
+        run: node scripts/build-cli-exe.mjs
+      - name: Tests de la partie Rust
+        run: |
+          npm --prefix app run build:web
+          npm run check:rust
+      - name: Licences des crates de ce système
+        run: node scripts/crates-licences.mjs --target=${{ matrix.triplet }}
+      - name: Application et paquets
+        working-directory: app
+        run: npx tauri build --bundles ${{ matrix.formats }} --config ${{ matrix.conf }}
+      - name: L'application s'ouvre et reste ouverte 20 secondes
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then BIN="$(find app/src-tauri/target/release/bundle/macos -path '*MacOS/vaultimate-harness')"; codesign --verify --deep --strict app/src-tauri/target/release/bundle/macos/Vaultimate.app; "$BIN" & 
+          else xvfb-run -a app/src-tauri/target/release/vaultimate-harness & fi
+          P=$!; sleep 20; kill -0 "$P" && echo "toujours ouverte" && kill "$P"
+      - name: Rassembler
+        run: |
+          mkdir paquets
+          find app/src-tauri/target/release/bundle -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} paquets/ \;
+          ls -l paquets
+      - name: Certifier l'origine (dépôt public seulement)
+        if: github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: paquets/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.nom }}
+          path: paquets
+          if-no-files-found: error
+          retention-days: 14
